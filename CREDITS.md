@@ -29,3 +29,4 @@
 - snd/win.mp3: 85 Short music jingles / Kenney / CC0
 - snd/lose.mp3: 85 Short music jingles / Kenney / CC0
 - snd/fall.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/bgm.mp3: Gyro Ragnarok / 自作（ともき商店・Suno で作成。bgm-site の gyro-ragnarok を 128kbps に）

@@ -412,15 +412,15 @@ function setPhase(p) {
   if (p === 'title') { hero.clip = 'idle'; hero.motion = 0.55; W.setMood(0, 0, 0) }
   if (p === 'intro') { setCap(''); hero.clip = 'idle'; enemyInfo.cmd.clip = 'idle'; S.introFired = 0; Snd.loop('wind', SND_URL.wind, 0.35, 1.2); Snd.loop('crowd', SND_URL.crowd, 0.12, 2) }
   if (p === 'listen') { onListenStart() }
-  if (p === 'after') { hush(false); P('sub', 1, 0.8, 0.1); hero.clip = 'stance'; W.wind = 0.6 }
+  if (p === 'after') { hush(false); Snd.loop('bgm', SND_URL.bgm, 0.32, 2.5); P('sub', 1, 0.8, 0.1); hero.clip = 'stance'; W.wind = 0.6 }
   if (p === 'spawn') { sim.t = 0; sim.mode = 'hold'; S.interestW = 0; W.setMood(0.22, 0, 0); W.wind = 1 }
   if (p === 'reveal') { S.revealCount = 0; updateForce(true) }
   if (p === 'standoff') { P('horn', 0.8, 1, 0.5); P('thunder', 0.6, 0.8, 0.3); P('taiko', 0.9, 1, 0.3); hushLoops() }
-  if (p === 'charge') { sim.mode = 'charge'; sim.battleT = 0; sim.setupScript({ K: S.roster ? S.roster.K : 0.5 }); S.cue = null; S.moodT = 0.5; W.clearBurns(); for (const u of sim.units) { if (u.st === 2 || u.st === 3) { u.sp = 1.2 } } P('horn', 0.9, 1.15, 0.3); P('taiko', 1, 1.0, 0.1); Snd.loop('crowd', SND_URL.crowd, 0.55, 2.5); W.setMood(0.5, 0, 0) }
+  if (p === 'charge') { sim.mode = 'charge'; sim.battleT = 0; sim.setupScript({ K: S.roster ? S.roster.K : 0.5 }); S.cue = null; S.moodT = 0.5; W.clearBurns(); for (const u of sim.units) { if (u.st === 2 || u.st === 3) { u.sp = 1.2 } } P('horn', 0.9, 1.15, 0.3); P('taiko', 1, 1.0, 0.1); Snd.loop('crowd', SND_URL.crowd, 0.4, 2.5); bgmVol(0.6, 1.2); W.setMood(0.5, 0, 0) }
   if (p === 'clash') { S.ts = 0.3; P('boomBig', 1, 1, 0.1); P('boom', 1, 0.8, 0.1); P('metal', 1, 0.8, 0.02); W.flash(0.55); addShake(1.2); S.clashPos = fightCentroid().clone(); W.ring(S.clashPos.x, S.clashPos.z, 80, 0xffffff, 1.1); W.ring(S.clashPos.x, S.clashPos.z, 40, 0xffd9a0, 0.8); W.puff(S.clashPos.x, S.clashPos.y, S.clashPos.z, 16, 14, 12); W.sparks(S.clashPos.x, S.clashPos.y + 1, S.clashPos.z, 40, [1, 0.8, 0.5], 22, 0.9) }
   if (p === 'battle') { S.shot = 2; S.shotI = 2; S.shotT = 0; S.moodT = W.mood }
   if (p === 'ending') { decideResult() }
-  if (p === 'result') { fillResult() }
+  if (p === 'result') { fillResult(); Snd.loop('bgm', null, null, 2.5) }
 }
 const SND_URL = window.CFG_GAME.loops
 function armyMarch(dt) {
@@ -430,12 +430,13 @@ function armyMarch(dt) {
   S.armyAdv = adv; A.U.uAdv.value = adv; A.U.uRun.value = lerp(A.U.uRun.value, moving ? 1 : 0.15, 1 - Math.exp(-dt * 4))
   if (S.phase === 'battle' && S.roster && S.roster.n > 0) { sim.recount(); A.set(clamp(sim.stats.remF / S.roster.n, 0, 1)) }
 }
+function bgmVol(v, sec) { const l = Snd.loops.bgm; if (!l) return; l.vol = v; if (!l.g || !Snd.ctx) return; const t = Snd.ctx.currentTime; l.g.gain.cancelScheduledValues(t); l.g.gain.setValueAtTime(l.g.gain.value, t); l.g.gain.linearRampToValueAtTime(v, t + sec) }
 function hushLoops() { Snd.loop('crowd', SND_URL.crowd, 0.2, 1.5) }
 
 async function startGame(silent) {
   S.silentMode = silent
   if (!Snd.ctx) Snd.init(); else Snd.init()
-  Snd.def(SND); Snd.load && Snd.load()
+  Snd.def(Object.assign({ bgmPre: SND_URL.bgm }, SND)); Snd.load && Snd.load()   // BGM は叫んだ直後に鳴らすので先に読んでおく
   // マイクの許可はここでは出さない（叫ぶ直前に出す）。音の箱だけ、押した指で起こしておく
   if (!silent) Mic.prime()
   applyLang()
@@ -546,6 +547,7 @@ function decideResult() {
   if (win2) { let near = 0; for (const u of sim.units) if (u.team === 0 && u.st >= 2 && u.st <= 4) near++
     W.army.layout('victory', Math.min(W.army.MAX, Math.max(0, remF - near), 60 + remF * 0.5), { x: hero.x, z: hero.z }); W.army.U.uCheer.value = 1; W.rayC.set(hero.x, hero.y, hero.z) }
   else W.army.hide()
+  bgmVol(0.12, 1.2)   // 勝ち負けのジングルを聞かせる
   if (win2) { W.setMood(1, 0.0, 0); P('cheer', 1, 1, 0.5); P('win', 0.9, 1, 0.5); Snd.loop('crowd', SND_URL.crowd, 0.1, 2) }
   else { W.setMood(0.05, 0, 1); P('ooh', 1, 0.9, 0.5); P('lose', 0.9, 1, 0.5); Snd.loop('crowd', SND_URL.crowd, 0.05, 2) }
   for (const u of sim.units) { if (u.team === 0 && u.st >= 2 && u.st <= 4) { u.st = 2; u.clip = win2 ? 'castIdle' : 'idle'; u.motion = 0; u.sp = 1 } if (u.team === 1 && u.st >= 2 && u.st <= 4) { if (win2) { u.st = 5; u.clip = 'death'; u.ft = Math.random() * 2; u.deadT = -Math.random() * 1.5; u.motion = 0; u.fighting = false } else { u.st = 2; u.clip = 'idle'; u.motion = 0 } } }
@@ -570,6 +572,7 @@ $('bAgain').onclick = () => { S.rCounted = false; S.result = null; retry() }
 $('bShare').onclick = () => { const n = S.result ? S.result.n : 0; const text = L().share(fmt(n)); window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://tom3games.com/play/hero-assemble/'), '_blank') }
 function retry() {
   newScene(); S.phase = 'retry'
+  Snd.loop('bgm', null, null, 0.8)
   Snd.loop('wind', SND_URL.wind, 0.35, 1); Snd.loop('crowd', SND_URL.crowd, 0.12, 2)
   S.ts = 1; setPhase('intro'); S.introFired = 0; S.pt = 5.4
 }

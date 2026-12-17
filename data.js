@@ -57,5 +57,5 @@ window.CFG_GAME = {
     metal: ['snd/mh1.mp3', 'snd/mh2.mp3', 'snd/mh3.mp3'], thwack: ['snd/thw1.mp3', 'snd/thw2.mp3', 'snd/thw3.mp3'], kick: 'snd/kick.mp3', sub: 'snd/sub.mp3',
     cheer: 'snd/cheer.mp3', ooh: 'snd/ooh.mp3', stone: ['snd/stone1.mp3', 'snd/stone2.mp3'], win: 'snd/win.mp3', lose: 'snd/lose.mp3', fall: 'snd/fall.mp3',
   },
-  loops: { wind: 'snd/wind.mp3', crowd: 'snd/crowd.mp3' },
+  loops: { wind: 'snd/wind.mp3', crowd: 'snd/crowd.mp3', bgm: 'snd/bgm.mp3' },
 }
