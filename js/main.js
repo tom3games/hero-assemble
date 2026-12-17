@@ -3,7 +3,7 @@ import { loadRig, makeCrowd, makeStar, flagsOf, PART } from './rig.js?v=3'
 import { createWorld, groundY } from './world.js?v=3'
 import { Sim, buildHeightCache, gy, buildFriendly, buildEnemy, layoutFriendly, planSpawns, battleOver, verdict, SHIP } from './sim.js?v=3'
 import { createPost } from './post.js?v=3'
-import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=3'
+import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=4'
 
 const $ = id => document.getElementById(id)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))

@@ -8,7 +8,7 @@ const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0
 const std = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) * (x - m)))) }
 
 export const CFG = {
-  onsetMs: 100, minVoicedMs: 120, silenceEndMs: 650, maxSec: 5, calibSec: 0.8, waitSec: 9,
+  onsetMs: 100, minVoicedMs: 120, silenceEndMs: 650, maxSec: 3, calibSec: 0.8, waitSec: 9,
   onDb: 9, offDb: 6, // 環境音の中央値より何 dB 上で「声」とするか
   // 人数の梯子: S(0..1) → log10(人数)
   ladder: [[0, 0], [0.1, 0.2], [0.2, 0.9], [0.35, 1.9], [0.5, 2.7], [0.65, 3.5], [0.8, 4.1], [0.9, 4.6], [0.97, 5.0], [1, 5.3]],
@@ -177,7 +177,7 @@ export function analyse(frames, floorDb) {
   const loudDb = 0.6 * meanOver + 0.4 * q90
   F.n01 = {
     vol: clamp((loudDb - 8) / 40, 0, 1),
-    dur: clamp((voicedDur - 0.15) / 2.2, 0, 1),
+    dur: clamp((Math.min(voicedDur, 1.3) - 0.15) / 2.2, 0, 1),   // 1.3秒より長く伸ばしても増えない（2026-12-18）
     power: clamp(((q90 + peakOver) * 0.5 - 12) / 36, 0, 1),
     finish: clamp(F.tail * 1.15 - 0.1, 0, 1) * clamp(F.n01 ? 1 : 1, 0, 1),
     stab: clamp(1 - (0.9 * cvDb + 0.8 * gapRatio + 0.05 * pitchStd), 0, 1),
@@ -190,9 +190,11 @@ export function analyse(frames, floorDb) {
   }
   const n = F.n01
   n.low = 1 - n.high
+  // 時間切れまで伸ばした声は、切れた所が「最後の勢い」に見えるので数えない（2026-12-18 本人「長い間声出してたらめっちゃ集まる」）
+  if (voicedDur >= CFG.maxSec - 0.3) { n.finish *= 0.25; n.vol *= 0.72 }
   // 長さのちょうど良さ: 短すぎ・長すぎは弱い（「アッセンブル！」1 回分が一番）
   const vd = voicedDur
-  n.durFit = vd < 0.3 ? 0 : vd < 0.85 ? (vd - 0.3) / 0.55 : vd <= 2.4 ? 1 : clamp(1 - (vd - 2.4) / 3.5, 0.45, 1)
+  n.durFit = vd < 0.3 ? 0 : vd < 0.85 ? (vd - 0.3) / 0.55 : vd <= 1.8 ? 1 : clamp(1 - (vd - 1.8) / 2, 0.4, 1)  // 長く伸ばすほど得、にしない（2026-12-18）
   // 張り: 声の明るさ（力が入ると高い音が増える）・声らしさ（息やノイズでない）
   n.tension = clamp(0.4 * n.bright + 0.35 * n.clarity + 0.25 * clamp(pitchRatio * 1.4, 0, 1), 0, 1)
   // 間合い: 「アッ・セン・ブル」と区切れているか（3〜4 拍で一番）
