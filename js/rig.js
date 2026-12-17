@@ -15,6 +15,8 @@ export const CLIP_DEF = {
   roll: ['Roll', 12, false], dash: ['Sword_Dash', 12, true],
 }
 export const CLIP_NAMES = Object.keys(CLIP_DEF)
+// 主役（SkinnedMesh）だけが使う動き（群衆には焼かない）
+export const STAR_CLIPS = { knock: ['Hit_Knockback', 0, false], heavy: ['Sword_Heavy_Combo', 0, true], getup: ['Idle_No_Loop', 0, false] }
 
 // 部品の番号（表示ビット = 1<<(番号-1)）
 export const PART = {
@@ -469,7 +471,7 @@ export function makeStar(rig, o = {}) {
   const api = {
     root, mesh: sm, mat, U, mixer, acts, cur: null,
     play(name, fade = 0.15, speed = 1, once = false) {
-      const [an, , loop] = CLIP_DEF[name]
+      const [an, , loop] = CLIP_DEF[name] || STAR_CLIPS[name] || CLIP_DEF.idle
       const a = acts[name] || (acts[name] = mixer.clipAction(rig.clips[an], sc))
       a.setLoop(once || !loop ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true; a.timeScale = speed
       if (api.cur === a) return a

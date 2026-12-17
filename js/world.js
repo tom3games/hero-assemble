@@ -565,5 +565,55 @@ export function createWorld(renderer, scene, camera, opts = {}) {
   }
   W.fxCount = () => fxList.length
   W.rnd = rnd
+
+  // ---- 敵の巨大戦艦（戦いの途中で雲から降りてくる）。位置は sim.ship から毎コマ入れる
+  {
+    const L = 560, g = makeShip(L, 42)
+    // 船底の砲門: 撃つ前に赤く溜まる光
+    const cp = [], N = 12
+    for (let i = 0; i < N; i++) cp.push((i / (N - 1) - 0.5) * L * 0.62, -L * 0.05, (i % 2 ? 1 : -1) * L * 0.02)
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3))
+    const cm = new THREE.PointsMaterial({ size: L * 0.05, map: shipSoft(), color: new THREE.Color(2.2, 0.25, 0.45), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0 })
+    const cannons = new THREE.Points(cg, cm); cannons.frustumCulled = false; g.add(cannons)
+    // 船体の下に落ちる影（地面に貼る暗い円）
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }))
+    sh.rotation.x = -Math.PI / 2; sh.renderOrder = 1; scene.add(sh)
+    g.visible = false; scene.add(g)
+    // 近くで見るので光の点は小さく、船体は空より少し明るい鋼色に（暗い空に溶けないように）
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.material = new THREE.MeshStandardMaterial({ color: 0x5a5868, metalness: 0.65, roughness: 0.42, flatShading: true, emissive: 0x1a0c14, fog: false }) } if (o.isPoints && o !== cannons) { o.material.size *= 0.22; o.material.opacity *= 0.6 } })
+    W.dread = { o: g, cannons, cm, shadow: sh, L, burn: 0 }
+    W.dreadSet = (st, t) => {
+      const D = W.dread, vis = st.st !== 'none' && st.y < 600
+      D.o.visible = vis; sh.visible = vis
+      if (!vis) return
+      D.o.position.set(st.x + Math.sin(t * 0.3) * 0.6, st.y + Math.sin(t * 0.5) * 0.8, st.z)
+      D.o.rotation.set(st.roll || 0, 0.38, -(st.pitch || 0), 'YXZ')
+      cm.opacity = Math.min(1, (st.ch || 0) * 1.2) * (0.75 + 0.25 * Math.sin(t * 30)); cm.size = L * (0.008 + 0.022 * (st.ch || 0))
+      const gh = groundY(st.x, st.z); sh.position.set(st.x, gh + 0.3, st.z + 10); sh.scale.set(L * 0.42, L * 0.12, 1); sh.material.opacity = st.st === 'wreck' ? 0 : clamp(0.42 - (st.y - gh) / 900, 0, 0.35)
+    }
+  }
+  // ---- 光線: 始点から終点へ太い光の筒。core は白、縁は色
+  const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true); beamGeo.translate(0, 0.5, 0); shared.add(beamGeo)
+  const beamMat = color => new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { uC: { value: new THREE.Color(color) }, uA: { value: 1 } }, vertexShader: 'varying vec3 vN; varying vec3 vP; varying float vY; void main(){ vY=uv.y; vN=normalMatrix*normal; vec4 mv=modelViewMatrix*vec4(position,1.); vP=mv.xyz; gl_Position=projectionMatrix*mv; }', fragmentShader: 'varying vec3 vN; varying vec3 vP; varying float vY; uniform vec3 uC; uniform float uA; void main(){ float f=abs(dot(normalize(vN),normalize(-vP))); float core=pow(f,5.); vec3 c=mix(uC*1.6,vec3(2.2,2.,2.),core); float a=(pow(f,1.4)*.9+core)*smoothstep(0.,.03,vY)*smoothstep(1.,.97,vY); gl_FragColor=vec4(c*a*uA,1.); }' })
+  const up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3()
+  W.beam = (ox, oy, oz, tx, ty, tz, color = 0xff2e5a, r = 2.4, life = 0.55) => {
+    const m = new THREE.Mesh(beamGeo, beamMat(color)); dv.set(tx - ox, ty - oy, tz - oz); const len = dv.length(); dv.normalize()
+    m.position.set(ox, oy, oz); m.quaternion.setFromUnitVectors(up, dv)
+    addFx(m, life, (o, u) => { const grow = Math.min(1, u * 9), w = r * (u < 0.15 ? 0.4 + u * 6 : 1.3 * (1 - u) + 0.15); o.scale.set(w, len * grow, w); o.material.uniforms.uA.value = (1 - u * u) * 1.2 })
+  }
+  // ---- 燃え続ける跡（砲撃・墜落の後）。煙の柱と火の粉
+  W.burns = []
+  W.burn = (x, z, size = 1, life = 14) => { if (W.burns.length > 22) W.burns.shift(); W.burns.push({ x, z, y: groundY(x, z), s: size, life, t: 0 }) }
+  W.clearBurns = () => { W.burns.length = 0 }
+  const upd0 = W.update
+  W.update = (dt, t) => {
+    upd0(dt, t)
+    for (let i = W.burns.length - 1; i >= 0; i--) {
+      const b = W.burns[i]; b.t += dt; if (b.t > b.life) { W.burns.splice(i, 1); continue }
+      const k = 1 - b.t / b.life
+      if (Math.random() < dt * 7 * b.s * k) W.smoke.spawn(b.x + (Math.random() - 0.5) * 3 * b.s, b.y + 1, b.z + (Math.random() - 0.5) * 3 * b.s, 1.5 + Math.random() * 2, 4 + Math.random() * 4, (Math.random() - 0.5) * 1.5, 5 + Math.random() * 3, 6 * b.s + Math.random() * 6, 0.13, 0.12, 0.12, 0.55 * k, 1.6, 0.15, 0)
+      if (Math.random() < dt * 10 * b.s * k) W.glow.spawn(b.x + (Math.random() - 0.5) * 3 * b.s, b.y + 0.4, b.z + (Math.random() - 0.5) * 3 * b.s, (Math.random() - 0.5) * 2, 3 + Math.random() * 5, (Math.random() - 0.5) * 2, 0.7 + Math.random() * 0.6, 1.4 * b.s + Math.random() * 2, 1, 0.42, 0.12, 0.8 * k, -0.6, 0.3, 0)
+    }
+  }
   return W
 }

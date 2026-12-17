@@ -1,5 +1,5 @@
 // 戦闘の計算。THREE に依存しない（node でも回せる）。見える個体 1 つが「重み w 人」を表す。
-import { groundY } from './world.js'
+import { groundY } from './world.js?v=2'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, t) => a + (b - a) * t
@@ -35,7 +35,7 @@ export const ET = {
   brute: { hp: 420, dmg: 24, spd: 6.5, rng: 2.3, s: [1.45, 1.3, 1.45], atk: ['atkC', 'atkB'] },
   titan: { hp: 1800, dmg: 70, spd: 5.5, rng: 4.6, s: [2.6, 2.6, 2.6], atk: ['atkC'] },
   wing: { hp: 100, dmg: 12, spd: 11, rng: 2.2, s: [1, 1, 1], atk: ['atkA'], fly: true },
-  commander: { hp: 9000, dmg: 120, spd: 4.2, rng: 8, s: [3.6, 3.6, 3.6], atk: ['atkC'] },
+  commander: { hp: 9000, dmg: 120, spd: 8, rng: 4.2, s: [4.3, 4.3, 4.3], atk: ['heavy', 'atkC'] },
 }
 
 const GW = 80, GC = 8, GX0 = -320, GZ0 = -320
@@ -53,6 +53,7 @@ export class Sim {
     this.gF = null; this.gE = null; this.acc = 0; this.battleT = 0
     this.stats = { aliveF: 0, aliveE: 0, remF: 0, remE: 0, totF: 0, totE: 0, killsF: 0, killsE: 0 }
     this.rs = 12345
+    this.ship = { st: 'none', x: 0, y: 360, z: -340, ch: 0, roll: 0, pitch: 0, hp: 1 }; this.sc = null
   }
   rnd() { this.rs = (this.rs * 16807) % 2147483647; return (this.rs - 1) / 2147483646 }
   mk(team, type, tbl) {
@@ -64,11 +65,12 @@ export class Sim {
     }
     this.units.push(u); return u
   }
-  reset() { this.gF = this.gE = null; this.units.length = 0; this.t = 0; this.mode = 'hold'; this.events.length = 0; this.battleT = 0; this.tick = 0 }
+  reset() { this.sc = null; this.ship = { st: 'none', x: 0, y: 360, z: -340, ch: 0, roll: 0, pitch: 0, hp: 1 }; this.gF = this.gE = null; this.units.length = 0; this.t = 0; this.mode = 'hold'; this.events.length = 0; this.battleT = 0; this.tick = 0 }
   // 勝敗の計算用の集計
   recount() {
     const s = this.stats; s.aliveF = s.aliveE = 0; s.remF = s.remE = 0
-    for (const u of this.units) { if (u.st === 0 && u.team === 0 && u.T > this.t) { s.remF += 0; continue } if (u.st >= 5) continue; if (u.team === 0) { s.aliveF++; s.remF += u.hp / u.hpMax * u.w } else { s.aliveE++; s.remE += u.hp / u.hpMax * u.w } }
+    s.remFc = 0; const ws = this.wScale || 1
+    for (const u of this.units) { if (u.st === 0 && u.team === 0 && u.T > this.t) { continue } if (u.st >= 5) continue; if (u.team === 0) { s.aliveF++; s.remFc += u.hp / u.hpMax * u.w; s.remF += u.hp / u.hpMax * u.w * ws } else { s.aliveE++; s.remE += u.hp / u.hpMax * u.w } }
   }
   strength() { let f = 0, e = 0; for (const u of this.units) { if (u.st === 6) continue; const v = u.hpMax * u.dmg * u.w; if (u.team === 0) f += v; else e += v } return { f, e } }
   emit(k, x, y, z, a, b) { if (this.events.length < 120) this.events.push({ k, x, y, z, a, b }) }
@@ -96,10 +98,11 @@ export class Sim {
     const tempo = 1 + Math.min(1.8, this.battleT * 0.1)
     for (let i = 0; i < n; i++) {
       const u = U[i]
-      if (u.st === 5) { u.deadT += dt; if (u.deadT > 6) { u.st = 6 } continue }
+      if (u.st === 5) { u.deadT += dt; if (u.fl) { u.x += u.fvx * dt; u.z += u.fvz * dt; u.y += u.fvy * dt; u.fvy -= 24 * dt; const g = gy(u.x, u.z); if (u.y <= g && u.fvy < 0) { u.y = g; u.fl = 0; this.emit('thud', u.x, u.y, u.z, u.sx) } } if (u.deadT > 6) { u.st = 6 } continue }
       if (u.st < 2 || u.st > 4) continue
       this.think(u, dt, tempo)
     }
+    if (this.sc) this.runScript(dt)
     if (this.tick % 10 === 0) this.recount()
   }
   moveHold(u, dt) {
@@ -125,6 +128,7 @@ export class Sim {
   }
   think(u, dt, tempo) {
     const U = this.units, enemyGrid = u.team === 0 ? this.gE : this.gF
+    if (u.knockT > 0) { u.knockT -= dt; u.st = 3; u.motion = 0; u.vx = u.vz = 0; u.fighting = false; if (u.knockT <= 0) { u.clip = 'stance' } return }
     u.tgtT -= dt
     let tg = u.tgt >= 0 ? U[u.tgt] : null
     if (!tg || tg.st < 2 || tg.st > 4 || u.tgtT <= 0) {
@@ -140,13 +144,17 @@ export class Sim {
       u.st = 4; u.motion = 0; u.yaw = Math.atan2(dx, dz); u.sp = 1.1
       if (!u.fighting) { u.fighting = true; u.clip = u.atk[(u.atkI++) % u.atk.length]; u.ft = this.rnd() * 8 }
       u.cd -= dt
+      if (this.sc && this.sc.c < 0) this.sc.c = this.battleT
+      if (u.isCommander && u.cd <= 0) { u.cd = 2.1 + this.rnd() * 0.6; u.clip = u.atk[(u.atkI++) % u.atk.length]; this.slam(u, tempo); return }
       if (u.cd <= 0) {
         u.cd = (u.ranged ? 0.9 : 0.6) / (1 + 0.15 * (u.sp - 1)) * (0.8 + this.rnd() * 0.5)
-        const k = u.w / tg.w, dmg = u.dmg * tempo * k * (u.power || 1) * (0.7 + this.rnd() * 0.6)
-        tg.hp -= dmg; tg.hitFlash = 0.15
+        const mul = this.sc ? (u.team === 0 ? this.sc.mulF : this.sc.mulE) * (this.sc.done ? 1.7 : 1) : 1
+        const k = tg.isCommander ? Math.min(1.2, u.w / tg.w) : u.w / tg.w, dmg = u.dmg * tempo * k * (u.power || 1) * mul * (0.7 + this.rnd() * 0.6)
+        if (tg.isHero && tg.hp - dmg <= 0 && this.sc && !this.sc.done) { tg.hp = Math.max(1, tg.hp) } else tg.hp -= dmg
+        tg.hitFlash = 0.15
         if (u.ranged) this.emit('shot', u.x, u.y + 1.6, u.z, tg.x, tg.z, u)
         else if (this.rnd() < 0.3) this.emit('hit', (u.x + tg.x) / 2, (u.y + tg.y) / 2 + 1.2, (u.z + tg.z) / 2, u.sx > 1.8 ? 2 : 1)
-        if (tg.hp <= 0 && tg.st < 5) { tg.st = 5; tg.clip = 'death'; tg.ft = 0; tg.deadT = 0; tg.motion = 0; tg.fighting = false; if (u.team === 0) this.stats.killsF += tg.w; else this.stats.killsE += tg.w; this.emit('die', tg.x, tg.y, tg.z, tg.sx > 1.8 ? 2 : 1, tg.team) }
+        if (tg.hp <= 0 && tg.st < 5) { this.kill(tg, dx / (d || 1), dz / (d || 1), u.sx > 1.8 ? 7 : 3.2, u.sx > 1.8 ? 6 : 3.5); if (u.team === 0) this.stats.killsF += tg.w; else this.stats.killsE += tg.w; this.emit('die', tg.x, tg.y, tg.z, tg.sx > 1.8 ? 2 : 1, tg.team) }
       }
       u.y = gy(u.x, u.z) + (u.fly ? lerp(u.y - gy(u.x, u.z), 1.5, 0.05) : 0)
       return
@@ -170,17 +178,131 @@ export class Sim {
     const base = gy(u.x, u.z)
     u.y = base + (u.fly ? lerp(u.y - base, 4.5 + (u.id % 5), 0.04) : 0); u.pitch = u.fly ? 1.05 : 0
   }
+
+  // 倒す（飛ばす向き・強さつき）。数は stats に入れる
+  kill(tg, nx, nz, sp, up) {
+    tg.st = 5; tg.clip = 'death'; tg.ft = 0; tg.deadT = 0; tg.motion = 0; tg.fighting = false; tg.hp = 0
+    if (sp > 0 && !tg.isCommander) { const k = 1 / Math.max(1, tg.sx * 0.8); tg.fl = 1; tg.fvx = nx * sp * k; tg.fvz = nz * sp * k; tg.fvy = up * k; tg.yaw = Math.atan2(-nx, -nz) }
+    if (tg.team === 1) this.stats.killsF += tg.w; else this.stats.killsE += tg.w
+    this.emit('die', tg.x, tg.y, tg.z, tg.sx > 1.8 ? 2 : 1, tg.team)
+    if (tg.isCommander) this.bossDown(tg)
+  }
+  // ボスの叩きつけ: 周りの味方をまとめて吹き飛ばす
+  slam(u, tempo) {
+    const fx = u.x + Math.sin(u.yaw) * 3.2, fz = u.z + Math.cos(u.yaw) * 3.2, R = 7.5
+    this.emit('slam', fx, gy(fx, fz), fz, R)
+    for (const o of this.units) {
+      if (o.team !== 0 || o.st < 2 || o.st > 4) continue
+      const ex = o.x - fx, ez = o.z - fz, d = Math.hypot(ex, ez); if (d > R) continue
+      const dmg = (u.dmg * 3.2 * tempo * Math.max(1, u.w / o.w)) * (1 - d / R * 0.5) * (this.sc ? this.sc.mulE : 1)
+      if (o.isHero) { o.hp = Math.max(1, o.hp - dmg * 0.25); o.knockT = 0.9; o.clip = 'knock'; continue }
+      o.hp -= dmg; o.hitFlash = 0.2
+      if (o.hp <= 0) this.kill(o, ex / (d || 1), ez / (d || 1), 9 + this.rnd() * 6, 7 + this.rnd() * 5)
+    }
+  }
+  bossDown(b) { if (this.sc) { this.sc.mulE *= 0.7; this.sc.bossDown = this.battleT } this.emit('bossDown', b.x, b.y, b.z) }
+
+  // ---- 戦いの台本: 巨大戦艦が来て一斉砲撃 → 立て直し → 反撃（気迫しだい）
+  // K: 気迫 0..1。c: 最初に刃が交わった時刻
+  setupScript(o) {
+    const K = o.K ?? 0.5
+    this.sc = { K, c: -1, flags: 0, mulF: 1, mulE: 1, success: null, q: [], vol: null, done: false, bossDown: -1, end: 99 }
+    this.ship = { st: 'none', x: 0, y: 360, z: -340, ch: 0, roll: 0, pitch: 0, hp: 1, fall: 0 }
+  }
+  aliveVis(team) { let n = 0; for (const u of this.units) if (u.team === team && u.st >= 2 && u.st <= 4 && !u.isHero && !u.isCommander) n++; return n }
+  runScript(dt) {
+    const s = this.sc, sh = this.ship; if (s.c < 0) return
+    const T = this.battleT - s.c
+    const at = (bit, t) => { if (!(s.flags & bit) && T >= t) { s.flags |= bit; return true } return false }
+    const HX = SHIP.x, HY = SHIP.y, HZ = SHIP.z
+    if (at(1, SC.come)) { sh.st = 'come'; this.emit('shipCome', HX, HY, HZ) }
+    if (sh.st === 'come') { const u = clamp((T - SC.come) / 3.4, 0, 1), e = 1 - Math.pow(1 - u, 3); sh.x = HX; sh.y = lerp(380, HY, e); sh.z = lerp(-380, HZ, e); sh.pitch = lerp(-0.12, 0, e); if (u >= 1) sh.st = 'hover' }
+    if (at(2, SC.charge)) { sh.st = 'charge'; this.emit('shipCharge', sh.x, sh.y, sh.z) }
+    if (sh.st === 'charge') sh.ch = Math.min(1, sh.ch + dt / (SC.volley - SC.charge))
+    if (at(4, SC.volley)) this.volley(0.42 + 0.12 * clamp(Math.log10(Math.max(10, this.n || 10)) / 4.5, 0, 1), 12, 0)
+    if (at(8, SC.rally)) { this.emit('rally', 0, 0, 0); for (const u of this.units) if (u.team === 0 && u.knockT > 0) u.knockT = Math.min(u.knockT, 0.3) }
+    if (at(16, SC.counter)) {
+      // 反撃が決まるか: 気迫が高いほど決まる（少しだけ揺らぎ）。伝説級がいれば少し有利
+      const leg = this.units.some(u => u.team === 0 && u.type === 'legend' && !u.isHero && u.st >= 2 && u.st <= 4) ? 0.04 : 0
+      const p = s.K + leg + (this.rnd() - 0.5) * 0.2
+      s.success = p >= SC.kth
+      this.emit(s.success ? 'counter' : 'counterFail', sh.x, sh.y, sh.z)
+      sh.ch = 0; sh.st = 'hover'
+    }
+    if (s.success === true) {
+      if (at(32, SC.boom)) { sh.st = 'fall'; this.emit('shipBoom', sh.x, sh.y, sh.z) }
+      if (sh.st === 'fall') { const u = clamp((T - SC.boom) / (SC.crash - SC.boom), 0, 1); sh.fall = u; sh.y = lerp(HY, gy(0, -112) + 6, u * u); sh.z = lerp(HZ, -112, u); sh.roll = u * 0.5; sh.pitch = u * 0.22 }
+      if (at(64, SC.crash)) { sh.st = 'wreck'; this.crash(); s.mulF = 1.05 + 0.55 * s.K; s.mulE *= 0.9; s.done = true; s.end = T + 0.1 }
+    } else if (s.success === false) {
+      if (at(32, SC.counter + 1.0)) { sh.st = 'charge'; sh.ch = 0; this.emit('shipCharge', sh.x, sh.y, sh.z) }
+      if (sh.st === 'charge') sh.ch = Math.min(1, sh.ch + dt / 1.4)
+      if (at(64, SC.counter + 2.4)) { this.volley(0.5, 12, 1); s.mulF = 0.75; s.done = true; s.end = T; s.next = T + 4.6 }
+      // 撃ち落とせなかった戦艦は、味方がいる限り撃ち続ける
+      if (s.next && T >= s.next && sh.st !== 'leave') {
+        if (this.aliveVis(0) > 0 && T < SC.counter + 22) { sh.st = 'charge'; sh.ch = 0.3; this.emit('shipCharge', sh.x, sh.y, sh.z); s.q.push({ t: T + 1.0, fire: 1 }); s.next = T + 4.6 }
+        else { sh.st = 'leave'; this.emit('shipLeave', sh.x, sh.y, sh.z) }
+      }
+      if (sh.st === 'leave') { sh.y += dt * 22; sh.z -= dt * 30 }
+    }
+    // 砲撃の列
+    for (let i = s.q.length - 1; i >= 0; i--) if (T >= s.q[i].t) { const b = s.q[i]; s.q.splice(i, 1); if (b.fire) this.volley(0.4, 9, 2); else this.beam(b) }
+  }
+  volley(frac, nBeams, which) {
+    const s = this.sc, T = this.battleT - s.c
+    s.vol = { left: Math.round(this.aliveVis(0) * frac), which }
+    this.ship.st = 'fire'; this.ship.ch = 1
+    this.emit('volley', this.ship.x, this.ship.y, this.ship.z, which)
+    for (let i = 0; i < nBeams; i++) s.q.push({ t: T + i * 0.13 + this.rnd() * 0.05, i, n: nBeams })
+  }
+  beam(b) {
+    const s = this.sc, sh = this.ship, U = this.units
+    // 狙い: 生きている味方の固まり（主人公の近くは最後の 1 発だけ）
+    let tx = 0, tz = 60, best = -1, bestN = -1
+    for (let k = 0; k < 10; k++) {
+      const j = (this.rnd() * U.length) | 0, u = U[j]
+      if (u.team !== 0 || u.st < 2 || u.st > 4 || u.fly) continue
+      if (u.isHero && b.i !== b.n - 1) continue
+      let c = 0; for (let m = 0; m < 40; m++) { const o = U[(this.rnd() * U.length) | 0]; if (o.team === 0 && o.st >= 2 && o.st <= 4 && Math.abs(o.x - u.x) < 9 && Math.abs(o.z - u.z) < 9) c++ }
+      if (c > bestN) { bestN = c; best = j }
+    }
+    if (best >= 0) { tx = U[best].x + (this.rnd() - 0.5) * 3; tz = U[best].z + (this.rnd() - 0.5) * 3 } else { tx = (this.rnd() - 0.5) * 60; tz = 20 + this.rnd() * 40 }
+    if (b.i === b.n - 1) { const h = U.find(u => u.isHero); if (h && h.st >= 2 && h.st <= 4) { tx = h.x + 4.5; tz = h.z - 2 } }
+    const off = (b.i / Math.max(1, b.n - 1) - 0.5) * SHIP.L * 0.62, ox = sh.x + off * Math.cos(SHIP.yaw), oy = sh.y - SHIP.L * 0.05, oz = sh.z - off * Math.sin(SHIP.yaw)
+    this.events.push({ k: 'beam', x: tx, y: gy(tx, tz), z: tz, ox, oy, oz, i: b.i, n: b.n })
+    const R = 8.5
+    for (const u of U) {
+      if (u.team !== 0 || u.st < 2 || u.st > 4) continue
+      const ex = u.x - tx, ez = u.z - tz, d = Math.hypot(ex, ez); if (d > R) continue
+      if (u.isHero) { u.knockT = 2.4; u.clip = 'knock'; u.hp = Math.max(1, u.hp * 0.6); continue }
+      if (s.vol.left <= 0 && d > 3) continue
+      if (s.vol.left > 0 || d <= 3) { s.vol.left--; this.kill(u, ex / (d || 1), ez / (d || 1), 10 + this.rnd() * 10 * (1 - d / R), 9 + this.rnd() * 10) }
+    }
+  }
+  crash() {
+    const s = this.sc, U = this.units, cx = 0, cz = -70
+    this.emit('shipCrash', cx, gy(cx, cz), cz)
+    // 墜ちた所の近くから順に、生きている敵の 3〜5 割を巻き込む
+    const list = U.filter(u => u.team === 1 && u.st >= 2 && u.st <= 4 && !u.isCommander).map(u => [u, Math.hypot((u.x - cx) * 0.55, u.z - cz)]).sort((a, b) => a[1] - b[1])
+    const take = Math.round(list.length * (0.3 + 0.15 * s.K))
+    for (let i = 0; i < take; i++) { const [u] = list[i], ex = u.x - cx, ez = u.z - cz, d = Math.hypot(ex, ez) || 1; this.kill(u, ex / d, ez / d, 14 + this.rnd() * 12, 10 + this.rnd() * 12) }
+    const b = U.find(u => u.isCommander); if (b && b.st >= 2 && b.st <= 4) { b.hp *= 0.55; b.knockT = 1.6 }
+  }
 }
+// 台本の時刻（最初に刃が交わってからの秒）
+export const SC = { come: 4.6, charge: 7.4, volley: 8.6, rally: 10.8, counter: 11.8, boom: 12.9, crash: 14.8, kth: 0.55 }
+export const SHIP = { x: 0, y: 108, z: -135, L: 560, yaw: 0.38 }
 
 // ---- 編成から見える個体を作る
-export const HERO_DMG = 2.5, HERO_HP = 1.4
+export const HERO_DMG = 2.5, HERO_HP = 1.4, NC0 = 800, NCP = 0.35
 export function buildFriendly(sim, roster, cap, rnd, keepHero) {
   if (!keepHero) sim.reset()
   // 主役（1 人目）は声の有無にかかわらず立っている
   const hero = keepHero || sim.mk(0, 'legend', FT); hero.isHero = true; hero.w = 1; hero.hp = hero.hpMax = 1400; hero.dmg = 52; hero.st = 2; hero.x = 0; hero.z = 46; hero.y = gy(0, 46); hero.yaw = Math.PI; hero.T = -1; hero.tx = 0; hero.tz = 46; hero.clip = 'stance'; hero.power = 1; hero.charge = 0.8
   const n = roster.valid ? roster.n : 0
   const vis = Math.min(n, cap)
-  const w = vis > 0 ? n / vis : 1
+  // 戦いの重み: 800 人を超えた分は効きを弱める（人数だけで勝てないように）
+  const nc = n <= NC0 ? n : NC0 * Math.pow(n / NC0, NCP)
+  const w = vis > 0 ? nc / vis : 1
   const counts = {}; let sum = 0
   const mix = roster.mix || {}
   const order = ['legend', 'giant', 'heavy', 'flyer', 'energy', 'ranged', 'speed', 'soldier']
@@ -193,14 +315,14 @@ export function buildFriendly(sim, roster, cap, rnd, keepHero) {
   const units = []
   for (const k of order) for (let i = 0; i < (counts[k] || 0); i++) { const u = sim.mk(0, k, FT); u.w = w; u.dmg *= HERO_DMG; u.hp = u.hpMax = u.hp * HERO_HP; u.power = roster.power; u.charge = roster.charge; if (roster.elite > 1.01 && vis <= 8) { u.hp = u.hpMax = u.hp * roster.elite * 1.3; u.dmg *= roster.elite } units.push(u) }
   hero.power = 1 + (roster.power - 1) * 0.3
-  sim.vis = units.length; sim.n = n; sim.weight = w
+  sim.vis = units.length; sim.n = n; sim.weight = w; sim.wScale = nc > 0 ? n / nc : 1; sim.K = roster.K ?? 0.5
   return { hero, units }
 }
 
 export function buildEnemy(sim, E = 3000, cap = 2600, rnd) {
   const vis = Math.min(E, cap), w = E / vis
   const comp = { grunt: 0.86, brute: 0.095, wing: 0.035, titan: 0.01 }
-  const cmd = sim.mk(1, 'commander', ET); cmd.w = 1; cmd.st = 2; cmd.x = 0; cmd.z = -118; cmd.y = gy(0, -118); cmd.isCommander = true; cmd.power = 1; cmd.charge = 0.3; cmd.hp = cmd.hpMax = 12000 * (w > 1 ? 1 : 1)
+  const cmd = sim.mk(1, 'commander', ET); cmd.w = 1; cmd.st = 2; cmd.x = 0; cmd.z = -118; cmd.y = gy(0, -118); cmd.isCommander = true; cmd.power = 1; cmd.charge = 0.3; cmd.hp = cmd.hpMax = 26000; cmd.z = -64; cmd.y = gy(0, -64)
   const list = []
   for (const k of ['titan', 'brute', 'wing', 'grunt']) { const c = k === 'grunt' ? vis - list.length : Math.round(vis * comp[k]); for (let i = 0; i < c; i++) { const u = sim.mk(1, k, ET); u.w = w; u.power = 1; u.charge = 0.5; list.push(u) } }
   // 並べる: 前列にブルート、奥に大型、中は兵。2 m 間隔で 100 m 幅
@@ -298,4 +420,21 @@ export function planSpawns(sim, hero, units, dur = 7) {
   sim.spawnPlan = evs
   sim.spawnEnd = Math.max(...units.map(u => u.T + (u.kind === 'hill' || u.kind === 'fly' ? 2.8 : 0.4)), 1.4)
   return evs
+}
+
+// ---- 決着の判定（ゲームと釣り合いの試験で同じ物を使う）。bt: 戦いが始まってからの秒
+export function battleOver(sim, bt) {
+  sim.recount(); const st = sim.stats, sc = sim.sc, hero = sim.units.find(u => u.isHero)
+  const hAlive = hero && hero.st < 5 ? 1 : 0, fAlive = st.remFc + hAlive, fMax = Math.max(1, (sim.n || 0) / (sim.wScale || 1))
+  const fGone = fAlive < 0.04 * fMax + (fMax < 5 ? 0.3 : 0), eGone = st.remE < 0.04 * 3000
+  const T = sc && sc.c >= 0 ? sim.battleT - sc.c : -1
+  if (fGone && (!sc || T < SC.come - 0.5)) return true // 戦艦が来る前に全滅
+  if (sc && !sc.done) return bt > 44
+  if ((fGone || eGone) && T > sc.end + 1.5) return true
+  return bt > 40 || (sc && T > sc.end + 16)
+}
+export function verdict(sim) {
+  sim.recount(); const st = sim.stats, hero = sim.units.find(u => u.isHero), h = hero && hero.st < 5 ? 1 : 0
+  const remFc = st.remFc + h
+  return { win: remFc > 0 && (st.aliveE === 0 || remFc > st.remE), remF: st.remF + h, remFc, remE: st.remE }
 }

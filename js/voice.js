@@ -150,8 +150,9 @@ export function analyse(frames, floorDb) {
   const pitchStd = std(semis), pitchRatio = voiced.length ? pf.length / voiced.length : 0
   const cvDb = meanOver > 0 ? std(over) / meanOver : 0
   // 立ち上がり
-  const peakR = Math.max(...rmsArr); let tAtt = dur
-  for (const f of fr) if (f.rms >= peakR * 0.85) { tAtt = f.t; break }
+  const peakR = Math.max(...rmsArr), meanR0 = mean(rmsArr); let tAtt = dur
+  // 立ち上がり: 出だしから声の平均の強さに届くまでの時間（最後に山が来る叫びでも測れる）
+  for (const f of fr) if (f.rms >= meanR0 * 0.8) { tAtt = f.t; break }
   // 最後の勢い: 終わり 25% の区間
   const tailFr = voiced.slice(Math.floor(voiced.length * 0.75)), tailR = mean(tailFr.map(f => f.rms))
   const meanR = mean(rmsArr)
@@ -159,6 +160,8 @@ export function analyse(frames, floorDb) {
   const sm = []; const k = 4
   for (let i = 0; i < fr.length; i++) { let s = 0, c = 0; for (let j = Math.max(0, i - k); j <= Math.min(fr.length - 1, i + k); j++) { s += fr[j].rms; c++ } sm.push(s / c) }
   const pk = []; for (let i = 2; i < sm.length - 2; i++) if (sm[i] > sm[i - 2] && sm[i] >= sm[i + 2] && sm[i] > peakR * 0.4 && (!pk.length || fr[i].t - fr[pk[pk.length - 1]].t > 0.12)) pk.push(i)
+  // はっきりした谷で区切れた山だけを拍に数える（ゆらぎの小さな山は前の山にまとめる）
+  for (let i = pk.length - 1; i >= 1; i--) { let lo = Infinity; for (let j = pk[i - 1]; j <= pk[i]; j++) lo = Math.min(lo, sm[j]); if (lo > 0.62 * Math.min(sm[pk[i]], sm[pk[i - 1]])) { if (sm[pk[i]] > sm[pk[i - 1]]) pk[i - 1] = pk[i]; pk.splice(i, 1) } }
   const gaps = []; for (let i = 1; i < pk.length; i++) gaps.push(fr[pk[i]].t - fr[pk[i - 1]].t)
   const regular = gaps.length >= 2 ? clamp(1 - std(gaps) / (mean(gaps) + 1e-6), 0, 1) : 0.4
   // 発声中の無音区間
@@ -178,7 +181,7 @@ export function analyse(frames, floorDb) {
     power: clamp(((q90 + peakOver) * 0.5 - 12) / 36, 0, 1),
     finish: clamp(F.tail * 1.15 - 0.1, 0, 1) * clamp(F.n01 ? 1 : 1, 0, 1),
     stab: clamp(1 - (0.9 * cvDb + 0.8 * gapRatio + 0.05 * pitchStd), 0, 1),
-    attack: clamp(1 - (tAtt - 0.06) / 0.7, 0, 1),
+    attack: clamp(1 - (tAtt - 0.04) / 0.3, 0, 1),
     infl: clamp(pitchStd / 4.5, 0, 1) * clamp(pitchRatio * 1.5, 0, 1),
     rhythm: clamp(Math.min(pk.length, 4) / 4 * (0.5 + 0.5 * regular), 0, 1),
     high: medF0 ? clamp(Math.log2(medF0 / 80) / Math.log2(420 / 80), 0, 1) : 0.5,
@@ -187,7 +190,17 @@ export function analyse(frames, floorDb) {
   }
   const n = F.n01
   n.low = 1 - n.high
-  F.S = clamp(0.52 * n.vol + 0.18 * n.dur + 0.12 * n.power + 0.10 * n.finish + 0.08 * n.stab, 0, 1)
+  // 長さのちょうど良さ: 短すぎ・長すぎは弱い（「アッセンブル！」1 回分が一番）
+  const vd = voicedDur
+  n.durFit = vd < 0.3 ? 0 : vd < 0.85 ? (vd - 0.3) / 0.55 : vd <= 2.4 ? 1 : clamp(1 - (vd - 2.4) / 3.5, 0.45, 1)
+  // 張り: 声の明るさ（力が入ると高い音が増える）・声らしさ（息やノイズでない）
+  n.tension = clamp(0.4 * n.bright + 0.35 * n.clarity + 0.25 * clamp(pitchRatio * 1.4, 0, 1), 0, 1)
+  // 間合い: 「アッ・セン・ブル」と区切れているか（3〜4 拍で一番）
+  n.beat = clamp((pk.length <= 1 ? 0.15 : pk.length === 2 ? 0.55 : pk.length <= 5 ? 1 : 0.7) * (0.55 + 0.45 * regular), 0, 1)
+  // 気迫（声の大きさを入れない）: 最後の勢い・間合い・張り・長さ・立ち上がり・抑揚・安定
+  F.K = clamp(0.24 * n.finish + 0.20 * n.beat + 0.18 * n.tension + 0.14 * n.durFit + 0.12 * n.attack + 0.07 * n.infl + 0.05 * n.stab, 0, 1)
+  // 人数: 声量は半分以下。気迫が乗るほど増える
+  F.S = clamp(0.40 * n.vol + 0.12 * n.dur + 0.10 * n.power + 0.08 * n.stab + 0.30 * F.K, 0, 1)
   return F
 }
 
@@ -212,7 +225,7 @@ export function rosterOf(F, seedExtra = 0) {
   const rand = mulberry(seed)
   let n = countOf(F.S, rand)
   // 少数精鋭: 声量は小さくても声の質（安定・抑揚・明瞭）が高いと、人数を減らして1人ずつを強くする
-  const quality = 0.4 * q.stab + 0.3 * q.infl + 0.3 * q.clarity
+  const quality = 0.5 * (F.K ?? 0.5) + 0.2 * q.stab + 0.15 * q.infl + 0.15 * q.clarity
   const elite = n < 60 ? 1 + 5 * clamp(quality - 0.5, 0, 0.5) * (1 - F.S) * 2 : 1
   const low = q.low, high = q.high
   const w = { soldier: 0.36, speed: 0.12 + 0.30 * high * q.clarity, heavy: 0.12 + 0.30 * low * q.stab, flyer: 0.06 + 0.26 * high * (0.4 + 0.6 * q.bright), energy: 0.05 + 0.18 * high * q.clarity + 0.08 * q.infl, giant: 0.015 + 0.075 * low * q.power, ranged: 0.07 + 0.10 * q.finish }
@@ -221,18 +234,35 @@ export function rosterOf(F, seedExtra = 0) {
   const mix = {}; for (const k in w) mix[k] = w[k] / tot * (1 - legendRate)
   mix.legend = legendRate
   const legends = n >= 1 ? Math.max(n >= 20 ? 1 : 0, Math.round(n * legendRate + (n >= 8 && q.rhythm > 0.6 ? 1 : 0))) : 0
-  const power = (0.9 + 0.5 * q.power + 0.35 * q.stab) * elite
+  const K = F.K ?? 0.5
+  // 1 人ずつの強さは気迫で決まる（声量では上がらない）
+  const power = (0.4 + 1.2 * K) * elite
   const morale = clamp(0.35 + 0.65 * (0.5 * q.finish + 0.3 * q.vol + 0.2 * q.stab), 0, 1)
   const cohesion = clamp(0.3 + 0.7 * q.stab, 0, 1)
   const charge = clamp(0.35 + 0.65 * (0.55 * q.attack + 0.45 * q.finish), 0, 1)
   const radius = 0.5 + 0.5 * clamp(q.dur, 0, 1)
   // 声の型（ゲームの中の架空の評価）
   const tag = low > 0.62 && q.stab > 0.45 ? 'deep' : high > 0.62 && q.clarity > 0.4 ? 'sharp' : q.infl > 0.5 ? 'wave' : q.vol > 0.75 ? 'roar' : q.stab > 0.7 ? 'steady' : 'plain'
-  return { valid: true, n, level: levelOf(n), S: F.S, mix, legends, elite, power, morale, cohesion, charge, radius, tag, quality, f: q }
+  return { valid: true, n, level: levelOf(n), S: F.S, K, mix, legends, elite, power, morale, cohesion, charge, radius, tag, quality, f: q }
 }
 
 // ---- 声を出さずに遊ぶ: 長押しの強さを声のコマ列にして、同じ解析に通す
 // holdSec: 押していた秒数 / x01: 指の横位置（0 左=低い声、1 右=高い声）の平均 / finish: 離す直前の勢い 0..1
+export function framesFromTouch(samples, floorDb = -60, rand = Math.random) {
+  // samples: 毎コマの { dt, down, x }。押している間は声が立ち上がり、離すと消える。
+  // 区切って押す＝「アッ・セン・ブル」の拍、最後を長く押す＝最後の勢い、指を動かす＝抑揚
+  const out = []; let t = 0, env = 0, total = 0
+  for (const s of samples) {
+    const dt = s.dt || 0.016
+    if (s.down) { total += dt; const L = 0.5 + 0.5 * (1 - Math.exp(-total / 1.3)); env += (L - env) * (1 - Math.exp(-dt / 0.07)) }
+    else env *= Math.exp(-dt / 0.045)
+    const x = clamp(s.x ?? 0.5, 0, 1), over = env > 0.04 ? 4 + 42 * env + (rand() - 0.5) * 1.6 : (rand() - 0.5) * 1.2
+    const db = floorDb + over, f0 = 95 * Math.pow(2, x * 2.0)
+    out.push({ t, dt, db, rms: Math.pow(10, db / 20), peak: Math.pow(10, db / 20) * 1.3, f0: env > 0.1 ? f0 * (1 + (rand() - 0.5) * 0.02) : 0, clarity: env > 0.1 ? 0.85 : 0, cent: 600 + 1500 * x })
+    t += dt
+  }
+  return out
+}
 export function framesFromHold(holdSec, x01, floorDb = -60, rand = Math.random) {
   const out = [], dt = 0.016, T = clamp(holdSec, 0.15, CFG.maxSec)
   const f0 = 95 * Math.pow(2, clamp(x01, 0, 1) * 2.0)

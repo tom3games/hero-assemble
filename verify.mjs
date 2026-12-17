@@ -30,12 +30,12 @@ for (const [w, h] of SIZES) {
   ok(errs.length === 0, `console error 0 (${w}x${h}) ${errs.join('|')}`)
   await ctx.close()
 }
-// 2. 声の強さ 小/普通/大/無音 → 人数の段階と勝敗が変わる（数値）
+// 2. 声の強さ 小/普通/大/無音 → 人数の段階が変わる（数値）
 const rows = []
 for (const [name, db, sec] of [['小', 14, 0.7], ['普通', 30, 1.0], ['大', 46, 1.6], ['無音', 0, 0.6]]) {
   const { p, errs, ctx } = await boot(chr, { width: 390, height: 844 })
   await p.evaluate(() => { window.ha.S.silentMode = true; window.ha.go('listen', 0); window.ha.step(2) })
-  const r = await p.evaluate(([d, s]) => { const h = window.ha; const ro = h.inject(d, s); const ph = h.S.phase; let n = 0; const o = { phase: ph, n: ro && ro.n, level: ro && ro.level }; if (ph !== 'listen') { for (let i = 0; i < 160 && h.S.phase !== 'result'; i++) h.advance(0.5, 1 / 15); o.win = h.S.result && h.S.result.win; o.end = h.S.phase; o.remF = h.S.result && Math.round(h.S.result.remF); o.remE = h.S.result && Math.round(h.S.result.remE) } return o }, [db, sec])
+  const r = await p.evaluate(([d, s]) => { const ro = window.ha.inject(d, s); return { phase: window.ha.S.phase, n: ro && ro.n, level: ro && ro.level } }, [db, sec])
   rows.push({ name, ...r }); ok(errs.length === 0, `console error 0 (声 ${name}) ${errs.join('|')}`)
   await ctx.close()
 }
@@ -43,13 +43,55 @@ console.table(rows)
 const g = n => rows.find(r => r.name === n)
 ok(g('無音').phase === 'listen' && !g('無音').n, '無音は始まらず聞き直し')
 ok(g('小').level < g('普通').level && g('普通').level < g('大').level, `段階が 小(${g('小').level}) < 普通(${g('普通').level}) < 大(${g('大').level})`)
-ok(g('小').win === false && g('大').win === true, `小は負け・大は勝ち (小 ${g('小').win} / 大 ${g('大').win})`)
+// 3. マイクの許可はスタートで出ず、叫ぶ直前（listen）に出る
+{
+  const ctx = await chr.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const p = await ctx.newPage(); const errs = []
+  p.on('pageerror', e => errs.push(e.message))
+  await p.addInitScript(() => { window.__gum = []; const md = navigator.mediaDevices || {}; md.getUserMedia = async () => { window.__gum.push(window.ha ? window.ha.S.phase : 'boot'); const ac = new AudioContext(); const o = ac.createOscillator(); const d = ac.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream } })
+  await p.goto(URL0, { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__haReady, null, { timeout: 120000 })
+  await p.evaluate(() => { window.ha.pause(); window.ha.step(2) }); await p.click('#bMic')
+  await p.waitForTimeout(400); const a = await p.evaluate(() => [window.__gum.slice(), window.ha.S.phase])
+  ok(a[0].length === 0 && a[1] === 'intro', `スタートを押した時はマイクの許可を出さない ${JSON.stringify(a)}`)
+  await p.evaluate(() => window.ha.advance(7.3)); await p.waitForTimeout(1500)
+  const b = await p.evaluate(() => [window.__gum.slice(), window.ha.S.phase, document.getElementById('vListen').classList.contains('wait')])
+  ok(b[0].length === 1 && b[0][0] === 'listen' && b[1] === 'listen', `叫ぶ直前（listen）で初めてマイクの許可 ${JSON.stringify(b)}`)
+  ok(!b[2], `環境音を測った後に「叫べ」が出る ${JSON.stringify(b)}`)
+  ok(errs.length === 0, `console error 0 (マイク) ${errs.join('|')}`)
+  await ctx.close()
+}
+// 4. 叫んでいる最中・戦いの最中は人数の数字が画面に無い。結果にだけ「集まったヒーロー ◯人」
+{
+  const { p, errs, ctx } = await boot(chr, { width: 390, height: 844 })
+  const digitsOnScreen = () => [...document.querySelectorAll('body *')].filter(e => { if (e.children.length || !/\d/.test(e.textContent)) return false; const r = e.getBoundingClientRect(); if (!r.width || !r.height) return false; let n = e; while (n && n !== document.body) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0 || n.hidden) return false; n = n.parentElement } return true }).map(e => (e.id || e.className) + ':' + e.textContent.slice(0, 12))
+  const seen = await p.evaluate(async f => {
+    const dig = new Function('return (' + f + ')()'); const h = window.ha; const out = {}
+    h.S.silentMode = false; h.go('listen', 0); h.step(2); out.listen = dig()
+    h.S.silentMode = true; h.inject(34, 1.2)
+    for (let i = 0; i < 2400 && h.S.phase !== 'result'; i++) { h.advance(1 / 30); const ph = h.S.phase; if (['spawn', 'reveal', 'standoff', 'charge', 'clash', 'battle', 'ending'].includes(ph) && i % 15 === 0) { h.step(1); const d = dig(); if (d.length) out[ph] = d } }
+    h.step(2); out.result = dig(); out.label = document.getElementById('rLabel').textContent
+    return out
+  }, digitsOnScreen.toString())
+  const play = Object.entries(seen).filter(([k]) => !['result', 'label'].includes(k) && seen[k].length)
+  ok(play.length === 0, `叫ぶ・戦いの最中に数字なし ${JSON.stringify(play).slice(0, 300)}`)
+  ok(seen.label === '集まったヒーロー' && seen.result.some(t => t.startsWith('rN')), `結果に「集まったヒーロー ◯人」 ${JSON.stringify(seen.result)}`)
+  ok(errs.length === 0, `console error 0 (数字) ${errs.join('|')}`)
+  await ctx.close()
+}
+// 5. 釣り合い（ゲームと同じ sim を node で）: 声量だけ最大では勝てない・上手い叫びは勝てる・何もしない／ただの大声で負ける回が出る
+{
+  const { rateOf } = await import('./tools/fight.mjs')
+  const R = {}; for (const k of ['good', 'loudOnly', 'loudLong', 'weak', 'normal']) R[k] = rateOf(k, 8, 7)
+  console.table(Object.values(R).map(o => ({ style: o.style, win: `${o.win}/${o.valid}`, n: o.n_med, K: o.K_med })))
+  ok(R.loudOnly.rate <= 0.125 && R.loudLong.rate <= 0.125, `声量だけ最大では勝てない (loudOnly ${R.loudOnly.win}/${R.loudOnly.valid}, loudLong ${R.loudLong.win}/${R.loudLong.valid})`)
+  ok(R.good.rate >= 0.75, `上手い叫びは勝てる (good ${R.good.win}/${R.good.valid})`)
+  ok(R.weak.rate === 0 && R.normal.win < R.normal.valid, `何もしない・ふつうでは負ける回が出る (weak ${R.weak.win}/${R.weak.valid}, normal ${R.normal.win}/${R.normal.valid})`)
+}
 await chr.close()
 // 3. WebKit（iOS Safari と同じエンジン）
 try {
   const wk = await webkit.launch(); const { p, errs, ctx } = await boot(wk, { width: 390, height: 844 })
   await p.evaluate(() => window.ha.step(3)); const f = await fit(p); ok(!f.out.length && !f.scroll, `WebKit title 収まる ${JSON.stringify(f)}`)
-  const r = await p.evaluate(() => { const h = window.ha; h.S.silentMode = true; h.go('listen', 0); h.step(2); const ro = h.inject(40, 1.4); for (let i = 0; i < 160 && h.S.phase !== 'result'; i++) h.advance(0.5, 1 / 15); return [ro.n, h.S.phase, h.S.result && h.S.result.win] })
+  const r = await p.evaluate(() => { const h = window.ha; h.S.silentMode = true; h.go('listen', 0); h.step(2); const ro = h.inject(40, 1.4); for (let i = 0; i < 200 && h.S.phase !== 'result'; i++) h.advance(0.5, 1 / 15); return [ro.n, h.S.phase, h.S.result && h.S.result.win, h.sim.ship.st] })
   ok(r[1] === 'result', `WebKit 通し ${JSON.stringify(r)}`); ok(errs.length === 0, `WebKit console error 0 ${errs.join('|')}`)
   await wk.close()
 } catch (e) { ok(false, 'WebKit 起動失敗 ' + e.message.slice(0, 200)) }
