@@ -138,6 +138,7 @@ body.cine .bar{height:7.2vh}
 #err p{font:700 15px/1.7 var(--got);letter-spacing:.04em}
 #calm{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:#05060b;font:700 15px var(--got);letter-spacing:.3em;color:#b6bed4}
 .shake{animation:none}
+@media (max-height:640px){#vResult .wrap{padding-top:calc(4vh + env(safe-area-inset-top))}#rVerdict{font-size:clamp(48px,15vw,64px)}#rJa{font-size:16px}#rLabel{margin-top:1vh}#rNum b{font-size:clamp(44px,13vw,56px)}#rTag,#rLv{margin-top:3px}}  /* 低い画面（Safari のバーあり 375x553）で結果の広告が入る隙間を作る */
 @media (max-height:600px){#logo .l1{font-size:clamp(34px,12vw,58px)}#logo .l2{font-size:clamp(40px,14vw,68px)}#tTag{display:none}.btnMain{height:54px}#micWrap{bottom:calc(6vh + var(--bot))}#prompt{bottom:calc(6vh + 140px + var(--bot))}#hold{bottom:calc(5vh + var(--bot));width:130px;height:130px}#holdRing{display:none}}
 </style>
 </head>
@@ -218,7 +219,7 @@ setTimeout(function(){if(window.__haJs)return;var d=document.createElement('div'
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 <script src="data.js?v=4"></script>
 <script src="sfx.js?v=4"></script>
-<script type="module" src="js/main.js?v=4"></script>
+<script type="module" src="js/main.js?v=5"></script>
 <script src="support.js?v=8" data-ja="プロテイン" data-en="a protein shake" data-ko="프로틴"></script>
 </body>
 </html>
