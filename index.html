@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script id="ghMove">if(location.hostname==='tom3games.github.io'){location.replace('https://tom3games.com/play/hero-assemble/'+location.search+location.hash)}</script>
+<link rel="canonical" href="https://tom3games.com/play/hero-assemble/">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ヒーロー、アッセンブル！｜声でヒーローを集めて大軍と戦う3Dゲーム</title>
+<meta name="description" content="スマホに向かって「アッセンブル！」と叫ぶと、声の大きさ・長さ・高さでヒーローが集結。数人か、数千人か、数万人か。向かい合う巨大な敵軍と全面衝突する、声で遊ぶブラウザの3D合戦ゲーム。声を出さずに遊ぶこともできます。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ヒーロー、アッセンブル！ / HEROES, ASSEMBLE!">
+<meta property="og:description" content="あなたの一声で、世界の命運が決まる。叫んだ声の分だけヒーローが集結し、巨大な敵軍と激突する。">
+<meta property="og:image" content="https://tom3games.com/play/hero-assemble/og.png?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://tom3games.com/play/hero-assemble/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0a12">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+KR:wght@500;900&display=swap" rel="stylesheet">
+<style>
+[hidden]{display:none!important}
+:root{--ink:#07060c;--steel:#cfd8e6;--gold:#ffcf5a;--gold2:#e08a1e;--cy:#7fe4ff;--red:#ff3a55;
+  --disp:"Anton","Zen Kaku Gothic New","Noto Sans KR",Impact,sans-serif;--got:"Zen Kaku Gothic New","Noto Sans KR","Hiragino Sans",sans-serif;
+  --bot:calc(env(safe-area-inset-bottom) + var(--inapp-bot,0px))}
+*{box-sizing:border-box;margin:0;padding:0}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--ink)}
+html,body{height:100%}
+body{overflow:hidden;font-family:var(--got);color:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--ink)}
+button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.layer{position:fixed;inset:0;pointer-events:none;z-index:2}
+.layer .pe,.layer button,.layer a{pointer-events:auto}
+#vig{z-index:3;background:radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(0,0,0,.52) 100%)}
+#flash{z-index:4;background:#fff;opacity:0}
+.bar{position:fixed;left:0;right:0;height:0;background:#000;z-index:5;pointer-events:none;transition:height .5s cubic-bezier(.2,.7,.2,1)}
+.bar.t{top:0}.bar.b{bottom:0}
+body.cine .bar{height:7.2vh}
+.sh{text-shadow:0 2px 3px rgba(0,0,0,.8),0 0 18px rgba(0,0,0,.55)}
+
+/* 読み込み: 盾が組み上がる */
+#loading{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 46%,#1b1a2c,#07060c 72%)}
+#loading svg{width:104px;height:104px;overflow:visible}
+#loading .sh1{fill:none;stroke:var(--gold);stroke-width:3;stroke-dasharray:260;stroke-dashoffset:260;animation:draw 1.6s ease-in-out infinite alternate}
+#loading .sh2{fill:rgba(255,207,90,.12);stroke:none;animation:pulse 1.2s ease-in-out infinite alternate}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes pulse{from{opacity:.2}to{opacity:1}}
+#loading p{font:900 13px var(--got);letter-spacing:.3em;color:#c9cfe0}
+#ldBar{width:150px;height:3px;background:rgba(255,255,255,.14);overflow:hidden}
+#ldBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold2),var(--gold));transition:width .25s}
+
+.view{position:fixed;inset:0;z-index:6;pointer-events:none}
+.view button,.view a,.view .pe{pointer-events:auto}
+.view .wrap{position:relative;height:100%;max-width:520px;margin:0 auto}
+
+/* タイトル */
+#vTitle .wrap{display:flex;flex-direction:column;align-items:center;padding:calc(54px + env(safe-area-inset-top)) 20px calc(16px + var(--bot))}
+#logo{text-align:center;transform:skewX(-7deg);margin-top:2vh}
+#logo .l1{font:400 clamp(44px,15.5vw,78px)/.92 var(--disp);letter-spacing:.02em;background:linear-gradient(180deg,#fff 10%,#b9c6dc 55%,#6f7e98 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #0a0d18) drop-shadow(0 0 14px rgba(120,190,255,.45))}
+#logo .l2{font:400 clamp(52px,18.4vw,94px)/.9 var(--disp);letter-spacing:.01em;background:linear-gradient(180deg,#fff2b0 5%,var(--gold) 38%,var(--gold2) 82%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #3a1c04) drop-shadow(0 0 20px rgba(255,170,50,.55))}
+#logo .slash{display:block;height:3px;margin:6px -6% 8px;background:linear-gradient(90deg,transparent,#fff 30%,#fff 70%,transparent);box-shadow:0 0 14px 2px rgba(150,210,255,.8)}
+#tJa{margin-top:12px;font:900 clamp(13px,3.9vw,17px)/1.4 var(--got);letter-spacing:.08em;color:#f3f6ff;transform:skewX(-7deg)}
+#tTag{display:none;margin-top:8px;font:700 clamp(12px,3.6vw,15px)/1.5 var(--got);color:#cdd6ea;text-align:center;letter-spacing:.06em}
+#tBottom{margin-top:auto;width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+.btnMain{position:relative;min-width:min(86%,320px);height:64px;padding:0 26px;font:900 21px var(--got);letter-spacing:.14em;color:#2a1200;background:linear-gradient(180deg,#ffe58a,var(--gold) 45%,var(--gold2));clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);box-shadow:inset 0 2px 0 rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;gap:10px}
+.btnMain svg{width:24px;height:24px;flex:none}
+.btnMain:active{filter:brightness(.88);transform:translateY(2px)}
+.btnSub{height:46px;padding:0 22px;font:700 15px var(--got);letter-spacing:.1em;color:#e9eefb;border:1.5px solid rgba(220,230,255,.5);clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);background:rgba(10,12,24,.45)}
+.btnSub:active{background:rgba(60,70,110,.6)}
+#priv{font:500 11px/1.5 var(--got);color:#aeb6cc;text-align:center;padding:0 6px;max-width:340px}
+#bLang{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;height:38px;min-width:54px;padding:0 12px;font:900 14px var(--got);letter-spacing:.1em;background:rgba(8,10,20,.6);border:1.5px solid rgba(220,230,255,.5);color:#fff;pointer-events:auto}
+#bMute{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;width:40px;height:38px;background:rgba(8,10,20,.6);border:1.5px solid rgba(220,230,255,.5);display:flex;align-items:center;justify-content:center;pointer-events:auto}
+#bMute svg{width:20px;height:20px}
+
+/* 字幕 */
+#cap{position:fixed;left:0;right:0;bottom:calc(20vh);z-index:7;text-align:center;pointer-events:none;font:900 clamp(22px,7vw,34px) var(--got);letter-spacing:.24em;opacity:0;transition:opacity .6s;text-shadow:0 2px 6px #000,0 0 24px rgba(0,0,0,.8);padding-left:.24em}
+#cap.on{opacity:1}
+#assemble{position:fixed;left:0;right:0;top:24vh;z-index:7;text-align:center;pointer-events:none;opacity:0;transform:scale(.7) skewX(-8deg);transition:opacity .3s,transform .5s cubic-bezier(.2,1.4,.4,1)}
+#assemble.on{opacity:1;transform:scale(1) skewX(-8deg)}
+#assemble b{display:block;font:400 clamp(54px,19vw,100px)/.95 var(--disp);letter-spacing:.02em;background:linear-gradient(180deg,#fff,#ffe9a0 40%,var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #3a1c04) drop-shadow(0 0 22px rgba(255,180,60,.7))}
+
+/* 声 */
+#vListen{pointer-events:none}
+#micWrap{position:absolute;left:50%;bottom:calc(9vh + var(--bot));transform:translateX(-50%);width:132px;height:132px;display:flex;align-items:center;justify-content:center}
+#micWrap svg.ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+#micWrap .ico{position:relative;width:62px;height:62px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fff3b6,var(--gold) 55%,var(--gold2));display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(255,190,70,.65);animation:mp 1.1s ease-in-out infinite}
+#micWrap .ico svg{width:30px;height:30px}
+@keyframes mp{0%,100%{transform:scale(1)}50%{transform:scale(1.13)}}
+#hold{position:absolute;left:50%;bottom:calc(8vh + var(--bot));transform:translateX(-50%);width:156px;height:156px;border-radius:50%;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 40% 30%,rgba(255,243,182,.95),rgba(255,207,90,.92) 50%,rgba(224,138,30,.95));box-shadow:0 0 0 6px rgba(255,200,80,.25),0 0 40px rgba(255,170,50,.6);color:#2a1200}
+#hold svg{width:56px;height:56px}
+#hold.down{transform:translateX(-50%) scale(.95)}
+#holdRing{position:absolute;left:50%;bottom:calc(8vh + var(--bot) - 14px);transform:translateX(-50%) rotate(-90deg);width:184px;height:184px;pointer-events:none}
+#prompt{position:absolute;left:0;right:0;bottom:calc(9vh + 150px + var(--bot));text-align:center;font:900 clamp(17px,5.2vw,22px) var(--got);letter-spacing:.14em}
+#hint{position:absolute;left:0;right:0;bottom:calc(9vh + 190px + var(--bot));text-align:center;font:700 13px var(--got);color:#d8e2ff;letter-spacing:.08em;opacity:.85}
+
+/* 戦力の表示（見渡す所から） */
+#vForce{pointer-events:none}
+#force{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top) + 7.2vh);display:flex;align-items:flex-start;justify-content:space-between;gap:10px;opacity:0;transition:opacity .5s}
+#force.on{opacity:1}
+.fs{flex:1;max-width:46%}
+.fs.e{text-align:right}
+.fs .k{font:900 11px var(--got);letter-spacing:.2em;opacity:.85}
+.fs .v{font:400 clamp(30px,10vw,46px)/1 var(--disp);letter-spacing:.02em}
+.fs.h .v{color:#bfeaff;text-shadow:0 0 14px rgba(110,210,255,.7),0 2px 2px #000}
+.fs.e .v{color:#ffb0bd;text-shadow:0 0 14px rgba(255,70,100,.7),0 2px 2px #000}
+.fs .bar2{margin-top:5px;height:5px;background:rgba(255,255,255,.18);overflow:hidden}
+.fs .bar2 i{display:block;height:100%;width:100%;transition:width .3s}
+.fs.h .bar2 i{background:linear-gradient(90deg,#4ac4ff,#d6f6ff)}
+.fs.e .bar2 i{background:linear-gradient(270deg,#ff3a55,#ffc0cc);margin-left:auto}
+
+/* 結果 */
+#vResult .wrap{display:flex;flex-direction:column;align-items:center;padding:calc(10vh + env(safe-area-inset-top)) 18px calc(14px + var(--bot))}
+#rVerdict{font:400 clamp(60px,22vw,118px)/.9 var(--disp);letter-spacing:.02em;transform:skewX(-8deg);filter:drop-shadow(0 4px 0 rgba(0,0,0,.6))}
+#rVerdict.win{background:linear-gradient(180deg,#fff7c4,var(--gold) 50%,var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #3a1c04) drop-shadow(0 0 24px rgba(255,190,70,.7))}
+#rVerdict.lose{background:linear-gradient(180deg,#e9edf5,#8e97ab 60%,#4a5266);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #05060a)}
+#rJa{font:900 clamp(18px,5.6vw,26px) var(--got);letter-spacing:.3em;margin-top:2px;padding-left:.3em}
+#rNum{margin-top:2.2vh;display:flex;align-items:baseline;gap:8px;justify-content:center}
+#rNum b{font:400 clamp(54px,18vw,86px)/1 var(--disp);color:#dff6ff;text-shadow:0 0 22px rgba(110,210,255,.75),0 3px 2px #000}
+#rNum span{font:900 clamp(16px,5vw,22px) var(--got);letter-spacing:.14em}
+#rTag{margin-top:6px;font:700 clamp(13px,4vw,16px) var(--got);letter-spacing:.14em;color:#ffe9a8}
+#rLv{margin-top:6px;font:700 12px var(--got);letter-spacing:.16em;color:#cfd8ee}
+#rBot{margin-top:auto;width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
+#rRow{display:flex;gap:10px;align-items:center;justify-content:center;width:100%}
+#bAgain.btnMain{min-width:min(70%,260px)}
+#bShare{width:64px;height:64px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);background:#0b0d16;border:0;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 2px rgba(220,230,255,.5)}
+#bShare svg{width:26px;height:26px}
+#bMore{font:700 14px var(--got);letter-spacing:.12em;color:#dfe6fa;padding:8px 14px;text-decoration:none}
+#bMore:active{opacity:.6}
+
+/* マイクの案内 */
+#err{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(4,5,10,.82)}
+#err .box{max-width:340px;width:100%;padding:22px 20px;background:#0f1220;border:1.5px solid rgba(255,207,90,.6);text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center}
+#err p{font:700 15px/1.7 var(--got);letter-spacing:.04em}
+#calm{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:#05060b;font:700 15px var(--got);letter-spacing:.3em;color:#b6bed4}
+.shake{animation:none}
+#tmHome{display:none!important}
+@media (max-height:600px){#logo .l1{font-size:clamp(34px,12vw,58px)}#logo .l2{font-size:clamp(40px,14vw,68px)}#tTag{display:none}.btnMain{height:54px}#micWrap{bottom:calc(6vh + var(--bot))}#prompt{bottom:calc(6vh + 140px + var(--bot))}#hold{bottom:calc(5vh + var(--bot));width:130px;height:130px}#holdRing{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig" class="layer"></div>
+<div id="flash" class="layer"></div>
+<div class="bar t"></div><div class="bar b"></div>
+
+<div id="vTitle" class="view" hidden>
+  <div class="wrap">
+    <button id="bMute" aria-label="sound"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff"/><path id="muteWave" d="M16 9c1.5 1.8 1.5 4.2 0 6M18.5 6.5c3 3.2 3 7.8 0 11"/></svg></button>
+    <button id="bLang">JA</button>
+    <div id="logo"><div class="l1">HEROES,</div><span class="slash"></span><div class="l2">ASSEMBLE!</div></div>
+    <div id="tJa"></div>
+    <div id="tTag"></div>
+    <div id="tBottom">
+      <button id="bMic" class="btnMain"><svg viewBox="0 0 24 24" fill="#2a1200"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" stroke="#2a1200" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span id="tMic"></span></button>
+      <button id="bSilent" class="btnSub"></button>
+      <div id="priv"></div>
+    </div>
+  </div>
+</div>
+
+<div id="cap"></div>
+<div id="assemble"><b>ASSEMBLE!</b></div>
+
+<div id="vListen" class="view" hidden>
+  <div class="wrap">
+    <div id="prompt" class="sh"></div>
+    <div id="hint" class="sh"></div>
+    <div id="micWrap"><svg class="ring" viewBox="0 0 132 132"><circle cx="66" cy="66" r="60" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="6"/><circle id="ringV" cx="66" cy="66" r="60" fill="none" stroke="#ffd25a" stroke-width="6" stroke-linecap="round" stroke-dasharray="377" stroke-dashoffset="377"/></svg><div class="ico"><svg viewBox="0 0 24 24" fill="#2a1200"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" stroke="#2a1200" stroke-width="2" fill="none" stroke-linecap="round"/></svg></div></div>
+    <svg id="holdRing" viewBox="0 0 184 184" hidden><circle cx="92" cy="92" r="86" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="6"/><circle id="holdV" cx="92" cy="92" r="86" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-dasharray="540" stroke-dashoffset="540"/></svg>
+    <button id="hold" hidden aria-label="hold"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1200" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10M8 9l4-6 4 6" /><path d="M7 21h10M9 17h6"/></svg></button>
+  </div>
+</div>
+
+<div id="vForce" class="view" hidden>
+  <div id="force">
+    <div class="fs h"><div class="k" id="kH"></div><div class="v" id="nH">0</div><div class="bar2"><i id="bH"></i></div></div>
+    <div class="fs e"><div class="k" id="kE"></div><div class="v" id="nE">0</div><div class="bar2"><i id="bE"></i></div></div>
+  </div>
+</div>
+
+<div id="vResult" class="view" hidden>
+  <div class="wrap">
+    <div id="rVerdict"></div>
+    <div id="rJa"></div>
+    <div id="rNum"><b id="rN">0</b><span id="rUnit"></span></div>
+    <div id="rTag"></div>
+    <div id="rLv"></div>
+    <div id="rBot">
+      <div id="rRow">
+        <button id="bAgain" class="btnMain"></button>
+        <button id="bShare" aria-label="share"><svg viewBox="0 0 24 24" fill="#fff"><path d="M17.8 3h3.2l-7 8 8.2 10.9h-6.4l-5-6.6-5.8 6.6H1.8l7.5-8.6L1.4 3H8l4.5 6L17.8 3zm-1.1 17h1.8L7.2 4.8H5.3L16.7 20z"/></svg></button>
+      </div>
+      <a id="bMore" href="https://tom3games.com/" target="_blank" rel="noopener"></a>
+    </div>
+  </div>
+</div>
+
+<div id="err" hidden><div class="box"><p id="errTxt"></p><button id="errSilent" class="btnMain" style="min-width:0;width:100%"></button><button id="errRetry" class="btnSub"></button></div></div>
+<div id="calm" hidden></div>
+
+<div id="loading">
+  <svg viewBox="0 0 100 100"><path class="sh2" d="M50 8 L88 22 V50 C88 72 70 88 50 95 C30 88 12 72 12 50 V22 Z"/><path class="sh1" d="M50 8 L88 22 V50 C88 72 70 88 50 95 C30 88 12 72 12 50 V22 Z"/><path d="M50 30 L56 44 L71 45 L60 55 L63 70 L50 62 L37 70 L40 55 L29 45 L44 44 Z" fill="var(--gold)"/></svg>
+  <p id="ldTxt">ASSEMBLE</p><div id="ldBar"><i></i></div>
+</div>
+
+<script>
+// 拡大止め（iOS は user-scalable=no を無視する）
+(function(){var o={passive:false};['gesturestart','gesturechange','gestureend'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},o)});document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},o);var l=0;document.addEventListener('touchend',function(e){var n=Date.now();if(n-l<300&&!(e.target.closest&&e.target.closest('button,a')))e.preventDefault();l=n},o);document.addEventListener('dblclick',function(e){e.preventDefault()},o);window.addEventListener('wheel',function(e){if(e.ctrlKey)e.preventDefault()},o)})();
+// 起動失敗の保険: 5秒たっても window.__haJs が立たなければ原因を出す
+(function(){var errs=[];window.addEventListener('error',function(e){errs.push((e.message||'error')+' @'+(e.filename||'')+':'+(e.lineno||''))});window.addEventListener('unhandledrejection',function(e){errs.push('reject: '+(e.reason&&e.reason.message||e.reason))});
+setTimeout(function(){if(window.__haJs)return;var d=document.createElement('div');d.style.cssText='position:fixed;inset:auto 8px 8px 8px;z-index:99;background:#fff;color:#b00;font:12px/1.4 monospace;white-space:pre-wrap;padding:10px';d.textContent='起動できませんでした / failed to start\n'+(errs.join('\n')||'(no error captured)')+'\n'+navigator.userAgent;document.body.appendChild(d)},6000)})();
+</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+<script src="data.js?v=1"></script>
+<script src="sfx.js?v=1"></script>
+<script type="module" src="js/main.js?v=1"></script>
+<script src="support.js?v=8" data-ja="プロテイン" data-en="a protein shake" data-ko="프로틴"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+- snd/thunder1.mp3: File:Nosferatu thunderclap - Richard Humphries.wav / Richard Humphries / CC BY 4.0
+- snd/thunder2.mp3: 100 CC0 SFX #2 / rubberduck / CC0
+- snd/boomBig.mp3: File:Sonic-boom-massive-sound.ogg / AirMan / CC BY 3.0
+- snd/boom1.mp3: File:Explosion 10.ogg / tcpp / Public domain
+- snd/boom2.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/taiko.mp3: File:02 Taiko2 (short).oga / English: Scott Harding's Taiko performed live by the Singapo / CC0
+- snd/horn.mp3: File:Horn-Bad Meinberg.ogg / TUBS / Public domain
+- snd/whoosh.mp3: Air whoosh / pyranostudios / CC0
+- snd/swish1.mp3: Swishes Sound Pack / artisticdude / CC0
+- snd/swish2.mp3: Swishes Sound Pack / artisticdude / CC0
+- snd/hit1.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/hit2.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/hit3.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/hit4.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/mh1.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/mh2.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/mh3.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/thw1.mp3: Thwack Sounds / AntumDeluge / CC0
+- snd/thw2.mp3: Thwack Sounds / AntumDeluge / CC0
+- snd/thw3.mp3: Thwack Sounds / AntumDeluge / CC0
+- snd/kick.mp3: 出所不明。使う前に調べる
+- snd/sub.mp3: 出所不明。使う前に調べる
+- snd/crowd.mp3: Crowd Shouting/Speaking Ambience / StarNinjas / CC0
+- snd/cheer.mp3: File:WWS FootballAustriavs.Sweden.ogg（切り出し） / Work With Sounds / Torsten Nilsson / CC BY 4.0
+- snd/ooh.mp3: File:WWS FootballAustriavs.Sweden.ogg（切り出し） / Work With Sounds / Torsten Nilsson / CC BY 4.0
+- snd/wind.mp3: Wind / IgnasD / CC0
+- snd/stone1.mp3: 100 CC0 SFX #2 / rubberduck / CC0
+- snd/stone2.mp3: 100 CC0 SFX #2 / rubberduck / CC0
+- snd/win.mp3: 85 Short music jingles / Kenney / CC0
+- snd/lose.mp3: 85 Short music jingles / Kenney / CC0
+- snd/fall.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
