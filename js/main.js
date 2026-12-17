@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { loadRig, makeCrowd, makeStar, flagsOf, PART } from './rig.js?v=2'
-import { createWorld, groundY } from './world.js?v=2'
-import { Sim, buildHeightCache, gy, buildFriendly, buildEnemy, layoutFriendly, planSpawns, battleOver, verdict, SHIP } from './sim.js?v=2'
-import { createPost } from './post.js?v=2'
-import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=2'
+import { loadRig, makeCrowd, makeStar, flagsOf, PART } from './rig.js?v=3'
+import { createWorld, groundY } from './world.js?v=3'
+import { Sim, buildHeightCache, gy, buildFriendly, buildEnemy, layoutFriendly, planSpawns, battleOver, verdict, SHIP } from './sim.js?v=3'
+import { createPost } from './post.js?v=3'
+import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=3'
 
 const $ = id => document.getElementById(id)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -97,7 +97,7 @@ function applyLang() {
   $('tMic').textContent = t.mic; $('bSilent').textContent = t.silent; $('priv').textContent = t.priv
   $('bLang').textContent = lang.toUpperCase()
   $('kH').textContent = t.heroes; $('kE').textContent = t.enemy
-  $('bAgain').textContent = t.again; $('bMore').textContent = t.more
+  $('bAgain').textContent = t.again
   $('prompt').textContent = S.silentMode ? t.hold : t.prompt; $('hint').textContent = S.silentMode ? t.holdHint : ''
   $('errSilent').textContent = t.silent; $('errRetry').textContent = t.retry
   $('calm').textContent = t.calm

@@ -10,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="ヒーロー、アッセンブル！ / HEROES, ASSEMBLE!">
 <meta property="og:description" content="あなたの一声で、世界の命運が決まる。叫んだ声の分だけヒーローが集結し、巨大な敵軍と激突する。">
-<meta property="og:image" content="https://tom3games.com/play/hero-assemble/og.png?v=2">
+<meta property="og:image" content="https://tom3games.com/play/hero-assemble/og.png?v=3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:url" content="https://tom3games.com/play/hero-assemble/">
@@ -121,7 +121,7 @@ body.cine .bar{height:7.2vh}
 #rLabel{margin-top:2.2vh;font:700 clamp(12px,3.6vw,14px) var(--got);letter-spacing:.22em;color:#cfe6ff}
 #rLabel+#rNum{margin-top:2px}
 #rTip{margin:10px auto 0;max-width:30em;padding:0 18px;font:700 clamp(12px,3.6vw,14px)/1.5 var(--got);letter-spacing:.06em;color:#ffd9a8;text-shadow:0 1px 2px #000}
-#rTip:empty{display:none}
+#rTip{display:none!important}
 #vListen.wait #prompt,#vListen.wait #hint,#vListen.wait #micWrap{opacity:0;transition:none}
 #prompt,#hint,#micWrap{transition:opacity .35s}
 #rBot{margin-top:auto;width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
@@ -138,7 +138,6 @@ body.cine .bar{height:7.2vh}
 #err p{font:700 15px/1.7 var(--got);letter-spacing:.04em}
 #calm{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:#05060b;font:700 15px var(--got);letter-spacing:.3em;color:#b6bed4}
 .shake{animation:none}
-#tmHome{display:none!important}
 @media (max-height:600px){#logo .l1{font-size:clamp(34px,12vw,58px)}#logo .l2{font-size:clamp(40px,14vw,68px)}#tTag{display:none}.btnMain{height:54px}#micWrap{bottom:calc(6vh + var(--bot))}#prompt{bottom:calc(6vh + 140px + var(--bot))}#hold{bottom:calc(5vh + var(--bot));width:130px;height:130px}#holdRing{display:none}}
 </style>
 </head>
@@ -197,7 +196,6 @@ body.cine .bar{height:7.2vh}
         <button id="bAgain" class="btnMain"></button>
         <button id="bShare" aria-label="share"><svg viewBox="0 0 24 24" fill="#fff"><path d="M17.8 3h3.2l-7 8 8.2 10.9h-6.4l-5-6.6-5.8 6.6H1.8l7.5-8.6L1.4 3H8l4.5 6L17.8 3zm-1.1 17h1.8L7.2 4.8H5.3L16.7 20z"/></svg></button>
       </div>
-      <a id="bMore" href="https://tom3games.com/" target="_blank" rel="noopener"></a>
     </div>
   </div>
 </div>
@@ -218,9 +216,9 @@ body.cine .bar{height:7.2vh}
 setTimeout(function(){if(window.__haJs)return;var d=document.createElement('div');d.style.cssText='position:fixed;inset:auto 8px 8px 8px;z-index:99;background:#fff;color:#b00;font:12px/1.4 monospace;white-space:pre-wrap;padding:10px';d.textContent='起動できませんでした / failed to start\n'+(errs.join('\n')||'(no error captured)')+'\n'+navigator.userAgent;document.body.appendChild(d)},6000)})();
 </script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
-<script src="data.js?v=2"></script>
-<script src="sfx.js?v=2"></script>
-<script type="module" src="js/main.js?v=2"></script>
+<script src="data.js?v=3"></script>
+<script src="sfx.js?v=3"></script>
+<script type="module" src="js/main.js?v=3"></script>
 <script src="support.js?v=8" data-ja="プロテイン" data-en="a protein shake" data-ko="프로틴"></script>
 </body>
 </html>

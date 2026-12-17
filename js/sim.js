@@ -1,5 +1,5 @@
 // 戦闘の計算。THREE に依存しない（node でも回せる）。見える個体 1 つが「重み w 人」を表す。
-import { groundY } from './world.js?v=2'
+import { groundY } from './world.js?v=3'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, t) => a + (b - a) * t
