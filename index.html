@@ -122,6 +122,23 @@ body.cine .bar{height:7.2vh}
 #rLabel+#rNum{margin-top:2px}
 #rTip{margin:10px auto 0;max-width:30em;padding:0 18px;font:700 clamp(12px,3.6vw,14px)/1.5 var(--got);letter-spacing:.06em;color:#ffd9a8;text-shadow:0 1px 2px #000}
 #rTip{display:none!important}
+#rCarW{position:relative;width:100%}
+#rCar{overflow:hidden;width:100%;touch-action:pan-y;pointer-events:auto}
+#rTrack{display:flex;transition:transform .28s ease-out;will-change:transform}
+#rTrack.drag{transition:none}
+.rc{flex:0 0 100%;min-width:0;display:flex;flex-direction:column;align-items:center;position:relative}
+.rx{position:absolute;inset:0;padding:0 40px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+.rT{margin-top:2.2vh;font:700 clamp(12px,3.6vw,14px) var(--got);letter-spacing:.22em;color:#cfe6ff;text-align:center}
+#rYC{flex:1;min-height:0;width:100%;margin:4px 0}
+.rS{font:700 clamp(12px,3.6vw,14px) var(--got);letter-spacing:.1em;color:#ffe9a8;text-align:center;line-height:1.2}
+#rWS{flex:1;min-height:0;width:100%;margin-top:2px}
+.rA{position:absolute;top:50%;width:36px;height:44px;margin-top:-22px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center}
+.rA svg{width:22px;height:22px}
+#rPrev{left:-2px}#rNext{right:-2px}
+.rA:active{opacity:.6}
+#rDots{position:absolute;left:0;right:0;top:100%;display:flex;gap:8px;justify-content:center;height:0;margin-top:4px;pointer-events:none}
+#rDots i{width:7px;height:7px;border-radius:50%;background:rgba(207,230,255,.45);box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+#rDots i.on{background:#cfe6ff}
 #vListen.wait #prompt,#vListen.wait #hint,#vListen.wait #micWrap{opacity:0;transition:none}
 #prompt,#hint,#micWrap{transition:opacity .35s}
 #rBot{margin-top:auto;width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
@@ -188,10 +205,21 @@ body.cine .bar{height:7.2vh}
   <div class="wrap">
     <div id="rVerdict"></div>
     <div id="rJa"></div>
-    <div id="rLabel"></div>
-    <div id="rNum"><b id="rN">0</b><span id="rUnit"></span></div>
-    <div id="rTag"></div>
-    <div id="rLv"></div>
+    <div id="rCarW">
+      <div id="rCar"><div id="rTrack">
+        <div class="rc">
+          <div id="rLabel"></div>
+          <div id="rNum"><b id="rN">0</b><span id="rUnit"></span></div>
+          <div id="rTag"></div>
+          <div id="rLv"></div>
+        </div>
+        <div class="rc"><div class="rx"><div class="rT" id="rYT"></div><canvas id="rYC"></canvas><div class="rS" id="rYS"></div></div></div>
+        <div class="rc"><div class="rx"><div class="rT" id="rWT"></div><svg id="rWS" xmlns="http://www.w3.org/2000/svg" role="img" aria-label=""></svg></div></div>
+      </div></div>
+      <button id="rPrev" class="rA" aria-label="prev"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="#cfe6ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="rNext" class="rA" aria-label="next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="#cfe6ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div id="rDots"><i></i><i></i><i></i></div>
+    </div>
     <div id="rTip"></div>
     <div id="rBot">
       <div id="rRow">
@@ -218,9 +246,9 @@ body.cine .bar{height:7.2vh}
 setTimeout(function(){if(window.__haJs)return;var d=document.createElement('div');d.style.cssText='position:fixed;inset:auto 8px 8px 8px;z-index:99;background:#fff;color:#b00;font:12px/1.4 monospace;white-space:pre-wrap;padding:10px';d.textContent='起動できませんでした / failed to start\n'+(errs.join('\n')||'(no error captured)')+'\n'+navigator.userAgent;document.body.appendChild(d)},6000)})();
 </script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
-<script src="data.js?v=4"></script>
+<script src="data.js?v=5"></script>
 <script src="sfx.js?v=4"></script>
-<script type="module" src="js/main.js?v=6"></script>
+<script type="module" src="js/main.js?v=7"></script>
 <script src="support.js?v=8" data-ja="プロテイン" data-en="a protein shake" data-ko="프로틴"></script>
 </body>
 </html>

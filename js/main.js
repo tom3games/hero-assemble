@@ -3,7 +3,7 @@ import { loadRig, makeCrowd, makeStar, flagsOf, PART } from './rig.js?v=3'
 import { createWorld, groundY } from './world.js?v=3'
 import { Sim, buildHeightCache, gy, buildFriendly, buildEnemy, layoutFriendly, planSpawns, battleOver, verdict, SHIP } from './sim.js?v=3'
 import { createPost } from './post.js?v=3'
-import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=4'
+import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=5'
 
 const $ = id => document.getElementById(id)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -535,7 +535,7 @@ function decideResult() {
   const st = sim.stats, rF = S.roster ? S.roster.n : 0
   const remF = st.remF + (hero.st < 5 ? 1 : 0), remE = st.remE
   const V = verdict(sim)
-  S.result = { win: V.win, n: rF, remF, remE, level: S.roster ? S.roster.level : 0, tag: S.roster ? S.roster.tag : 'plain', counter: sim.sc ? sim.sc.success : null, tip: tipOf(S.F) }
+  S.result = { win: V.win, n: rF, remF, remE, level: S.roster ? S.roster.level : 0, tag: S.roster ? S.roster.tag : 'plain', env: S.F && S.F.env || [], secs: S.F && S.F.secs || 0, counter: sim.sc ? sim.sc.success : null, tip: tipOf(S.F) }
   const win2 = S.result.win
   W.army.U.uAdv.value = 0; W.army.U.uRun.value = 0; S.armyAdv = 0
   // 勝った時は主人公を前線に立たせて終わる（倒れていても見た目だけ戻す。勝敗の数には入れない）
@@ -565,10 +565,51 @@ function fillResult() {
   // 負けた時だけ次のコツを1行（反撃が決まらなかった→声の質、決まったのに負けた→声量）
   const tips = S.silentMode ? t.tipsHold : t.tips
   $('rTip').textContent = R.win || R.n === 0 ? '' : R.counter === false ? tips[R.tip || 'finish'] : tips.louder
-  if (!S.rCounted) { S.rCounted = true; countUp($('rN'), R.n, 900) } else $('rN').textContent = fmt(R.n)
+  if (!S.rCounted) { S.rCounted = true; carGo(0, true); countUp($('rN'), R.n, 900); setTimeout(carNudge, 1150) } else $('rN').textContent = fmt(R.n)
+  drawCards()
 }
+// ---- 結果のカード（1: 人数 / 2: あなたの叫び / 3: 戦況）。横スワイプと左右の矢印でめくる
+let carI = 0
+function carGo(i, silent) {
+  carI = (i + 3) % 3; const tr = $('rTrack'); tr.classList.remove('drag'); tr.style.transform = `translateX(${-carI * 100}%)`
+  document.querySelectorAll('#rDots i').forEach((d, k) => d.classList.toggle('on', k === carI))
+  if (!silent && typeof window.gtag === 'function') gtag('event', 'result_slide', { n: carI + 1, game: 'hero-assemble' })
+}
+function carNudge() { if (S.phase !== 'result' || carI !== 0 || carDrag) return; const tr = $('rTrack'); tr.style.transform = 'translateX(-9%)'; setTimeout(() => { if (carI === 0 && !carDrag) tr.style.transform = 'translateX(0)' }, 260) }
+let carDrag = null
+$('rPrev').onclick = () => carGo(carI - 1); $('rNext').onclick = () => carGo(carI + 1)
+{ const car = $('rCar')
+  car.addEventListener('pointerdown', e => { carDrag = { x: e.clientX, y: e.clientY, dx: 0, id: e.pointerId, on: false } })
+  car.addEventListener('pointermove', e => { const d = carDrag; if (!d || e.pointerId !== d.id) return; const dx = e.clientX - d.x
+    if (!d.on) { if (Math.abs(dx) < 8) return; if (Math.abs(e.clientY - d.y) > Math.abs(dx)) { carDrag = null; return }; d.on = true; try { car.setPointerCapture(e.pointerId) } catch (er) {} $('rTrack').classList.add('drag') }
+    d.dx = dx; const w = car.clientWidth || 1; $('rTrack').style.transform = `translateX(${(-carI * 100 + dx / w * 100)}%)` })
+  const up = e => { const d = carDrag; carDrag = null; if (!d || !d.on) return; const w = car.clientWidth || 1
+    if (Math.abs(d.dx) > Math.min(50, w * 0.15)) carGo(carI + (d.dx < 0 ? 1 : -1)); else carGo(carI, true) }
+  car.addEventListener('pointerup', up); car.addEventListener('pointercancel', up) }
+function drawCards() {
+  const R = S.result; if (!R) return; const t = L()
+  $('rYT').textContent = t.rYell; $('rWT').textContent = t.rWar
+  $('rYS').textContent = R.n > 0 ? `${(R.secs || 0).toFixed(1)}${t.sec}  ${t.tags[R.tag]}` : t.zero
+  const c = $('rYC'), dpr = Math.min(2, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight
+  if (w && h) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h)
+    const env = R.env && R.env.length ? R.env : new Array(40).fill(0), N = env.length, gap = 2, bw = Math.max(1, (w - gap * (N - 1)) / N), mid = h / 2
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#d6f6ff'); gr.addColorStop(1, '#4ac4ff'); g.fillStyle = gr
+    for (let i = 0; i < N; i++) { const bh = Math.max(2, env[i] * h); g.fillRect(i * (bw + gap), mid - bh / 2, bw, bh) } }
+  const mx = Math.max(1, R.remF, R.remE), F = Math.round(R.remF), E = Math.round(R.remE), ns = 'http://www.w3.org/2000/svg', sv = $('rWS')
+  sv.setAttribute('viewBox', '0 0 300 56'); sv.setAttribute('preserveAspectRatio', 'xMidYMid meet'); sv.textContent = ''
+  const add = (tag, a, txt) => { const e = document.createElementNS(ns, tag); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; sv.appendChild(e) }
+  ;[[t.heroes, F, 'url(#gH)', 4], [t.enemy, E, 'url(#gE)', 32]].forEach(([nm, v, fill, y]) => {
+    add('text', { x: 0, y: y + 15, fill: '#cfe6ff', 'font-size': 13, 'font-weight': 700, 'font-family': 'inherit', 'textLength': Math.min(86, nm.length * 14), 'lengthAdjust': 'spacingAndGlyphs' }, nm)
+    add('rect', { x: 92, y, width: 142, height: 20, fill: 'rgba(255,255,255,.14)' })
+    add('rect', { x: 92, y, width: v > 0 ? Math.max(3, 142 * v / mx) : 0, height: 20, fill })
+    add('text', { x: 300, y: y + 16, 'text-anchor': 'end', fill: '#fff', 'font-size': 15, 'font-weight': 700, 'font-family': 'inherit' }, fmt(v)) })
+  const df = document.createElementNS(ns, 'defs'); df.innerHTML = '<linearGradient id="gH"><stop offset="0" stop-color="#4ac4ff"/><stop offset="1" stop-color="#d6f6ff"/></linearGradient><linearGradient id="gE"><stop offset="0" stop-color="#ff3a55"/><stop offset="1" stop-color="#ffc0cc"/></linearGradient>'; sv.prepend(df)
+  sv.setAttribute('aria-label', `${t.heroes} ${fmt(F)} / ${t.enemy} ${fmt(E)}`)
+}
+window.addEventListener('resize', () => { if (S.phase === 'result') drawCards() })
+carGo(0, true)
 function countUp(el, n, ms) { const t0 = performance.now(); const f = () => { const u = clamp((performance.now() - t0) / ms, 0, 1); el.textContent = fmt(n * easeOut(u)); if (u < 1) requestAnimationFrame(f) }; f() }
-$('bAgain').onclick = () => { S.rCounted = false; S.result = null; retry() }
+$('bAgain').onclick = () => { carGo(0, true); S.rCounted = false; S.result = null; retry() }
 $('bShare').onclick = () => { const n = S.result ? S.result.n : 0; const text = L().share(fmt(n)); window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://tom3games.com/play/hero-assemble/'), '_blank') }
 function retry() {
   newScene(); S.phase = 'retry'

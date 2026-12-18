@@ -203,6 +203,9 @@ export function analyse(frames, floorDb) {
   F.K = clamp(0.24 * n.finish + 0.20 * n.beat + 0.18 * n.tension + 0.14 * n.durFit + 0.12 * n.attack + 0.07 * n.infl + 0.05 * n.stab, 0, 1)
   // 人数: 声量は半分以下。気迫が乗るほど増える
   F.S = clamp(0.40 * n.vol + 0.12 * n.dur + 0.10 * n.power + 0.08 * n.stab + 0.30 * F.K, 0, 1)
+  // 結果の「あなたの叫び」用: 毎コマの声の大きさ（床からの dB）を 40 本に間引いた物と、長さ（秒）
+  F.secs = dur; F.env = []
+  for (let b = 0, N = 40; b < N; b++) { const i0 = Math.floor(b * fr.length / N), i1 = Math.max(i0 + 1, Math.floor((b + 1) * fr.length / N)); let m = 0; for (let i = i0; i < i1 && i < fr.length; i++) m = Math.max(m, fr[i].db - floorDb); F.env.push(clamp(m / 45, 0, 1)) }
   return F
 }
 

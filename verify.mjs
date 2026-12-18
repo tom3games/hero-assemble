@@ -86,6 +86,34 @@ ok(g('小').level < g('普通').level && g('普通').level < g('大').level, `�
   ok(R.good.rate >= 0.75, `上手い叫びは勝てる (good ${R.good.win}/${R.good.valid})`)
   ok(R.weak.rate === 0 && R.normal.win < R.normal.valid, `何もしない・ふつうでは負ける回が出る (weak ${R.weak.win}/${R.weak.valid}, normal ${R.normal.win}/${R.normal.valid})`)
 }
+// 6. 結果のカード（3枚・矢印・スワイプ・カードの外・高さが増えない）
+for (const [w, h] of [[375, 553], [402, 690], [390, 844]]) {
+  const { p, errs, ctx } = await boot(chr, { width: w, height: h })
+  await p.evaluate(() => { window.__ev = []; window.gtag = (a, b, c) => window.__ev.push([a, b, c.n, c.game]) })
+  await p.evaluate(() => { const h = window.ha; h.S.silentMode = true; h.go('listen', 0); h.step(2); h.inject(40, 1.4); h.go('result'); h.step(2) }); await p.waitForTimeout(1500)
+  const geo = () => p.evaluate(() => { const g = id => document.getElementById(id).getBoundingClientRect(); return { carB: g('rCarW').bottom, btn: g('bAgain').top, tr: document.getElementById('rTrack').style.transform, cw: g('rCar').width, dotsB: g('rDots').bottom } })
+  const g0 = await geo()
+  ok(g0.dotsB <= g0.btn + 1, `カード ${w}x${h} 点がボタンに重ならない ${JSON.stringify(g0)}`)
+  const base = { 553: [86, 386], 690: [120, 518], 844: [189, 672] }[h]  // カード導入前（HEAD）の rLv 下端とボタン上端
+  ok(g0.carB <= base[0] + 1 && g0.btn <= base[1] + 1, `カード ${w}x${h} 結果の塊の下端とボタンが前より下がっていない ${g0.carB.toFixed(0)}<=${base[0]} ${g0.btn.toFixed(0)}<=${base[1]}`)
+  const idx = () => p.evaluate(() => [...document.querySelectorAll('#rDots i')].findIndex(d => d.classList.contains('on')))
+  ok(await idx() === 0, `カード ${w}x${h} 最初は1枚目`)
+  await p.click('#rNext'); await p.waitForTimeout(350); const a1 = await idx()
+  await p.click('#rNext'); await p.waitForTimeout(350); const a2 = await idx()
+  await p.click('#rNext'); await p.waitForTimeout(350); const a3 = await idx()
+  ok(a1 === 1 && a2 === 2 && a3 === 0, `カード ${w}x${h} 矢印で3枚回る ${a1},${a2},${a3}`)
+  const swipe = async (y, dx) => { const r = await p.evaluate(() => { const b = document.getElementById('rCar').getBoundingClientRect(); return [b.left, b.top, b.width, b.height] }); const cx = r[0] + r[2] / 2, cy = y ?? r[1] + r[3] / 2
+    await p.evaluate(([x, y, dx]) => { const t = document.elementFromPoint(x, y); const mk = (type, X) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientX: X, clientY: y, pointerType: 'touch', isPrimary: true })); mk('pointerdown', x); for (let i = 1; i <= 6; i++) mk('pointermove', x + dx * i / 6); mk('pointerup', x + dx) }, [cx, cy, dx]); await p.waitForTimeout(350) }
+  await swipe(null, -120); ok(await idx() === 1, `カード ${w}x${h} 左スワイプで次へ`)
+  await swipe(null, 120); ok(await idx() === 0, `カード ${w}x${h} 右スワイプで戻る`)
+  await swipe(h - 6, -120); ok(await idx() === 0, `カード ${w}x${h} カードの外では変わらない`)
+  const ev = await p.evaluate(() => window.__ev); ok(ev.length >= 5 && ev[0][1] === 'result_slide' && ev[0][2] === 2 && ev[0][3] === 'hero-assemble', `カード ${w}x${h} result_slide が飛ぶ ${JSON.stringify(ev.slice(0, 2))}`)
+  await p.click('#rNext'); await p.waitForTimeout(300); await p.click('#bAgain'); await p.waitForTimeout(300)
+  await p.evaluate(() => { const h = window.ha; h.S.silentMode = true; h.go('listen', 0); h.step(2); h.inject(40, 1.4); h.go('result'); h.step(2) }); await p.waitForTimeout(400)
+  ok(await idx() === 0, `カード ${w}x${h} もう一回で1枚目に戻る`)
+  ok(errs.length === 0, `console error 0 (カード ${w}x${h}) ${errs.join('|')}`)
+  await ctx.close()
+}
 await chr.close()
 // 3. WebKit（iOS Safari と同じエンジン）
 try {
