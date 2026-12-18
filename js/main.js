@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { loadRig, makeCrowd, makeStar, flagsOf, PART } from './rig.js?v=3'
-import { createWorld, groundY } from './world.js?v=3'
-import { Sim, buildHeightCache, gy, buildFriendly, buildEnemy, layoutFriendly, planSpawns, battleOver, verdict, SHIP } from './sim.js?v=3'
+import { createWorld, groundY } from './world.js?v=4'
+import { Sim, buildHeightCache, gy, buildFriendly, buildEnemy, layoutFriendly, planSpawns, battleOver, verdict, SHIP } from './sim.js?v=4'
 import { createPost } from './post.js?v=3'
-import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=5'
+import { createMagic } from './magic.js?v=1'
+import { Mic, analyse, rosterOf, framesFromTouch, CFG as VCFG, levelOf } from './voice.js?v=6'
 
 const $ = id => document.getElementById(id)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -34,7 +35,7 @@ addEventListener('resize', resize); resize()
 
 // ------------------------------------------------------------------ 状態
 const S = { phase: 'loading', pt: 0, t: 0, ts: 1, paused: false, silentMode: false, level: 0, lvS: 0, roster: null, F: null, result: null, shake: 0, interest: new THREE.Vector3(), interestW: 0, cuts: 0, shotT: 0, shot: 0, muted: false, firstRun: true, battleFocus: new THREE.Vector3(0, 0, 0), spawnFxN: 0, count: 0, listenEnded: false, soundN: {} }
-let rig, W, sim, crowdNear, crowdFar, hero = null, enemyInfo = null, friendInfo = null
+let rig, W, MG, sim, crowdNear, crowdFar, hero = null, enemyInfo = null, friendInfo = null
 const stars = []
 const camPos = new THREE.Vector3(0, 3, 60), camLook = new THREE.Vector3(0, 2, 0); let camFov = 55
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3()
@@ -123,6 +124,7 @@ function pushUnit(u, crowd, dist) {
   if (u.kind === 'ground' && u.appear < 1) y -= (1 - ease(u.appear)) * 2.6 * u.sy
   if (u.kind === 'portal' && u.appear < 1) { const k = 0.2 + 0.8 * easeOut(u.appear); sx *= k; sy *= k; sz *= k }
   if (u.st === 5 && u.deadT > 3.5) { y -= (u.deadT - 3.5) * 0.45 }
+  if (u.bump > 0) y += Math.sin(u.bump / 0.4 * Math.PI) * 0.8
   const c = u.pal, rim = u.hitFlash > 0 ? 2.2 : u.rim
   crowd.push(u.x, y, u.z, u.yaw, sx, sy, sz, u.flags, u.clip, ft, u.pitch, c[0], c[1], c[2], u.motion, 1, rim)
 }
@@ -353,6 +355,7 @@ function cameraFor(phase, t, dt) {
         else if (k === 'rally') { setCam(Hh.x - 3, Hh.y + 4.6, Hh.z + 7.5 + tc * 0.6, Hh.x + 0.3, Hh.y + 0.8, Hh.z - 6, 50); S.camK = 30 }
         else if (k === 'counter') { setCam(Hh.x + 1.5, Hh.y + 1.4, Hh.z + 5.5 + tc * 1.2, SH.x, SH.y - 24, SH.z, 62); S.camK = 30 }
         else if (k === 'fall' || k === 'crash') { const por = camera.aspect < 0.85; setCam(c.x + 60 - tc * 4, c.y + 22, c.z + 80, SH.x * 0.5, Math.max(12, SH.y * 0.5), lerp(SH.z, -112, 0.5), por ? 66 : 52); S.camK = k === 'crash' ? 30 : 8 }
+        else if (k === 'magic') { const sd = Hh.x > c.x ? 1 : -1; setCam(Hh.x - 4 * sd, Hh.y + 5.2, Hh.z + 8.5 + tc * 0.6, Hh.x + 1.5 * sd, Hh.y + 0.6, Hh.z - 9, 58); S.camK = 30 }
         else if (k === 'bossDown') { const b = enemyInfo.cmd; setCam(b.x + 11, b.y + 3, b.z + 13, b.x, b.y + 2, b.z, 50); S.camK = 30 }
         if (k === 'volley' || k === 'crash') addShake(0.12)
         break
@@ -410,13 +413,14 @@ function setPhase(p) {
   show('vTitle', p === 'title'); show('vListen', p === 'listen'); show('vForce', false); show('vResult', p === 'result') // 叫んでいる間・戦いの間は人数を出さない（結果にだけ出す）
   cutCam()
   if (p === 'title') { hero.clip = 'idle'; hero.motion = 0.55; W.setMood(0, 0, 0) }
-  if (p === 'intro') { setCap(''); hero.clip = 'idle'; enemyInfo.cmd.clip = 'idle'; S.introFired = 0; Snd.loop('wind', SND_URL.wind, 0.35, 1.2); Snd.loop('crowd', SND_URL.crowd, 0.12, 2) }
+  if (p === 'intro') { setCap(''); hero.clip = 'idle'; enemyInfo.cmd.clip = 'idle'; S.introFired = 0; Snd.loop('wind', SND_URL.wind, 0.35, 1.2); Snd.loop('crowd', SND_URL.crowd, 0.12, 2); Snd.loop('bgm', SND_URL.bgmTitle, 0.42, 2.5) }
+  if (p === 'listen') Snd.loop('bgm', null, null, 0.4)   // 叫ぶ間は曲を止める（マイクに入れない）
   if (p === 'listen') { onListenStart() }
-  if (p === 'after') { hush(false); Snd.loop('bgm', SND_URL.bgm, 0.32, 2.5); P('sub', 1, 0.8, 0.1); hero.clip = 'stance'; W.wind = 0.6 }
+  if (p === 'after') { hush(false); Snd.loop('bgm', SND_URL.bgm, 0.45, 2.5); P('sub', 1, 0.8, 0.1); hero.clip = 'stance'; W.wind = 0.6 }
   if (p === 'spawn') { sim.t = 0; sim.mode = 'hold'; S.interestW = 0; W.setMood(0.22, 0, 0); W.wind = 1 }
   if (p === 'reveal') { S.revealCount = 0; updateForce(true) }
   if (p === 'standoff') { P('horn', 0.8, 1, 0.5); P('thunder', 0.6, 0.8, 0.3); P('taiko', 0.9, 1, 0.3); hushLoops() }
-  if (p === 'charge') { sim.mode = 'charge'; sim.battleT = 0; sim.setupScript({ K: S.roster ? S.roster.K : 0.5 }); S.cue = null; S.moodT = 0.5; W.clearBurns(); for (const u of sim.units) { if (u.st === 2 || u.st === 3) { u.sp = 1.2 } } P('horn', 0.9, 1.15, 0.3); P('taiko', 1, 1.0, 0.1); Snd.loop('crowd', SND_URL.crowd, 0.4, 2.5); bgmVol(0.6, 1.2); W.setMood(0.5, 0, 0) }
+  if (p === 'charge') { sim.mode = 'charge'; sim.battleT = 0; sim.setupScript({ K: S.roster ? S.roster.K : 0.5 }); S.cue = null; S.moodT = 0.5; W.clearBurns(); MG.clear(); for (const u of sim.units) { if (u.st === 2 || u.st === 3) { u.sp = 1.2 } } P('horn', 0.9, 1.15, 0.3); P('taiko', 1, 1.0, 0.1); Snd.loop('crowd', SND_URL.crowd, 0.4, 2.5); bgmVol(0.78, 1.2); W.setMood(0.5, 0, 0) }
   if (p === 'clash') { S.ts = 0.3; P('boomBig', 1, 1, 0.1); P('boom', 1, 0.8, 0.1); P('metal', 1, 0.8, 0.02); W.flash(0.55); addShake(1.2); S.clashPos = fightCentroid().clone(); W.ring(S.clashPos.x, S.clashPos.z, 80, 0xffffff, 1.1); W.ring(S.clashPos.x, S.clashPos.z, 40, 0xffd9a0, 0.8); W.puff(S.clashPos.x, S.clashPos.y, S.clashPos.z, 16, 14, 12); W.sparks(S.clashPos.x, S.clashPos.y + 1, S.clashPos.z, 40, [1, 0.8, 0.5], 22, 0.9) }
   if (p === 'battle') { S.shot = 2; S.shotI = 2; S.shotT = 0; S.moodT = W.mood }
   if (p === 'ending') { decideResult() }
@@ -431,12 +435,19 @@ function armyMarch(dt) {
   if (S.phase === 'battle' && S.roster && S.roster.n > 0) { sim.recount(); A.set(clamp(sim.stats.remF / S.roster.n, 0, 1)) }
 }
 function bgmVol(v, sec) { const l = Snd.loops.bgm; if (!l) return; l.vol = v; if (!l.g || !Snd.ctx) return; const t = Snd.ctx.currentTime; l.g.gain.cancelScheduledValues(t); l.g.gain.setValueAtTime(l.g.gain.value, t); l.g.gain.linearRampToValueAtTime(v, t + sec) }
+// 魔法の音（連発しても重ならないよう間をあける）
+function spellSnd(e) {
+  if (e.kind === 'bolt') { P('thunder', 0.55, 1.1 + Math.random() * 0.2, 0.7); P('boom', 0.5, 0.9, 0.25) }
+  else if (e.kind === 'sweep') { P('whoosh', 0.75, 1.25, 0.5); P('sub', 0.55, 1.2, 0.6) }
+  else if (e.kind === 'disc') P('swish', 0.7, 0.8, 0.3)
+  else P('swish', 0.45, 1.6, 0.2)
+}
 function hushLoops() { Snd.loop('crowd', SND_URL.crowd, 0.2, 1.5) }
 
 async function startGame(silent) {
   S.silentMode = silent
   if (!Snd.ctx) Snd.init(); else Snd.init()
-  Snd.def(Object.assign({ bgmPre: SND_URL.bgm }, SND)); Snd.load && Snd.load()   // BGM は叫んだ直後に鳴らすので先に読んでおく
+  Snd.def(Object.assign({ bgmPre: SND_URL.bgm, bgmTitlePre: SND_URL.bgmTitle }, SND)); Snd.load && Snd.load()   // BGM は叫んだ直後に鳴らすので先に読んでおく
   // マイクの許可はここでは出さない（叫ぶ直前に出す）。音の箱だけ、押した指で起こしておく
   if (!silent) Mic.prime()
   applyLang()
@@ -609,7 +620,7 @@ function drawCards() {
 window.addEventListener('resize', () => { if (S.phase === 'result') drawCards() })
 carGo(0, true)
 function countUp(el, n, ms) { const t0 = performance.now(); const f = () => { const u = clamp((performance.now() - t0) / ms, 0, 1); el.textContent = fmt(n * easeOut(u)); if (u < 1) requestAnimationFrame(f) }; f() }
-$('bAgain').onclick = () => { carGo(0, true); S.rCounted = false; S.result = null; retry() }
+$('bAgain').onclick = () => { if (!S.silentMode) Mic.prime(); carGo(0, true); S.rCounted = false; S.result = null; retry() }
 $('bShare').onclick = () => { const n = S.result ? S.result.n : 0; const text = L().share(fmt(n)); window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://tom3games.com/play/hero-assemble/'), '_blank') }
 function retry() {
   newScene(); S.phase = 'retry'
@@ -772,6 +783,7 @@ function update(dt, render = true) {
   W.shadowAt(hero ? hero.x : 0, hero ? hero.z : 46)
   if (sim) { W.dreadSet(sim.ship, gt); if (sim.ship.st === 'fall' && Math.random() < 0.8) { const hp = hullPt(Math.floor(Math.random() * 12), 12); W.smoke.spawn(hp.x, hp.y + 8, hp.z, (Math.random() - 0.5) * 4, 6, 4, 4, 30 + Math.random() * 20, 0.12, 0.1, 0.1, 0.6, 1.2, 0.1, 0); W.glow.spawn(hp.x, hp.y + 6, hp.z, 0, 3, 0, 0.6, 26, 1, 0.5, 0.2, 0.9, 0.6, 0.2, 0) } }
   W.update(dt, gt)
+  if (MG) MG.update(dt, gt, sim ? sim.units : null)
   crowdNear.mat.userData.U.uTime.value = gt; crowdFar.mat.userData.U.uTime.value = gt
   const mood = 0.55 + W.mood * 0.6; crowdNear.mat.userData.U.uMood.value = crowdFar.mat.userData.U.uMood.value = mood
   if (render) { renderCrowd(dt); renderer.info.reset(); post.render(scene, camera, gt, W) }
@@ -784,6 +796,9 @@ function handleEvents() {
   for (const e of ev) {
     if (e.k === 'hit') { if (hitSnd++ % 4 === 0) { const d = Math.hypot(e.x - camera.position.x, e.z - camera.position.z); const v = clamp(1 - d / 110, 0.05, 0.9); P(Math.random() < 0.5 ? 'metal' : 'thwack', v * 0.7, 1, 0.04) } if (Math.random() < 0.5) W.sparks(e.x, e.y, e.z, 4, [1, 0.85, 0.55], 7, 0.35) }
     else if (e.k === 'die') { if (Math.random() < 0.35) W.puff(e.x, e.y + 0.5, e.z, 2, e.a > 1 ? 7 : 3, 3); if (e.a > 1) { addShake(0.45); P('boom', 0.9, 0.8, 0.1) } }
+    else if (e.k === 'cast') MG.cast(e)
+    else if (e.k === 'spell') { MG.spell(e); spellSnd(e); if (S.phase === 'battle' && !cueOn() && sim.units[e.id] && sim.units[e.id].isHero) cue('magic', 1.7) }
+    else if (e.k === 'shot' && e.c) MG.shot(e)
     else if (e.k === 'shot') { const dx = e.a - e.x, dz = e.b - e.z, d = Math.hypot(dx, dz) || 1, sp = 70; const col = e.z < 0 ? [1, 0.3, 0.5] : [0.6, 0.95, 1]; W.glow.spawn(e.x, e.y, e.z, dx / d * sp, 0, dz / d * sp, Math.min(0.6, d / sp), 1.6, col[0], col[1], col[2], 1, -0.3, 0, 0) }
     else if (e.k === 'thud') { if (Math.random() < 0.5) W.puff(e.x, e.y, e.z, 2, 2.5 * (e.a || 1), 2.5) }
     else scriptFx(e)
@@ -807,6 +822,7 @@ async function boot() {
   const prog = v => { bar.style.width = (v * 100).toFixed(0) + '%' }
   prog(0.05)
   W = createWorld(renderer, scene, camera, { mobile })
+  MG = createMagic(scene, W, camera, { mobile }); window.__mg = MG
   prog(0.25); await new Promise(r => setTimeout(r, 0))
   buildHeightCache()
   prog(0.35); await new Promise(r => setTimeout(r, 0))

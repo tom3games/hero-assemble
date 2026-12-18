@@ -43,11 +43,13 @@ export const Mic = (() => {
   async function open() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.err = 'none'; throw Object.assign(new Error('no getUserMedia'), { kind: 'none' }) }
     const AC = window.AudioContext || window.webkitAudioContext
+    // iPhone: 通話用の音声処理（エコー消し）を使うと、マイクを閉じた後も BGM が極端に小さくなる。叫ぶ間はゲームの音を止めているので要らない（2026-12-18 本人「BGM が全く聞こえない」）
+    if (stream) release()   // 先に閉じる（release は音の箱も閉じるので、作る前に）
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record' } catch (e) {}
     if (!ctx || ctx.state === 'closed') ctx = new AC()
     try { ctx.resume().catch(() => {}) } catch (e) {}
-    if (stream) release()
     const fail = e => { try { ctx.close().catch(() => {}) } catch (x) {} ctx = null; throw e }
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 } }) }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } }) }
     catch (e) {
       if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { st.err = 'denied'; fail(Object.assign(e, { kind: 'denied' })) }
       if (e && (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError')) { st.err = 'none'; fail(Object.assign(e, { kind: 'none' })) }
@@ -68,6 +70,9 @@ export const Mic = (() => {
     if (stream) { stream.getTracks().forEach(t => { try { t.stop() } catch (e) {} }); stream = null }
     if (src) { try { src.disconnect() } catch (e) {} src = null }
     an = null
+    // マイク用の音の箱も閉じ、iPhone に「再生だけ」に戻すと伝える（BGM の音量が戻る）
+    if (ctx) { try { ctx.close().catch(() => {}) } catch (e) {} ctx = null }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch (e) {}
   }
   const isOpen = () => !!stream && stream.getAudioTracks().some(t => t.readyState === 'live')
   function measure(withPitch) {
@@ -157,7 +162,7 @@ export function analyse(frames, floorDb) {
   const tailFr = voiced.slice(Math.floor(voiced.length * 0.75)), tailR = mean(tailFr.map(f => f.rms))
   const meanR = mean(rmsArr)
   // 発声のリズム: 滑らかにした音量の山の数と間隔のそろい
-  const sm = []; const k = 4
+  const sm = []; const k = 2   // 速く言う「アッ・セン・ブル」の短い切れ目も拍に数える（4 だと 50ms の切れ目が均されて消えた。2026-12-18）
   for (let i = 0; i < fr.length; i++) { let s = 0, c = 0; for (let j = Math.max(0, i - k); j <= Math.min(fr.length - 1, i + k); j++) { s += fr[j].rms; c++ } sm.push(s / c) }
   const pk = []; for (let i = 2; i < sm.length - 2; i++) if (sm[i] > sm[i - 2] && sm[i] >= sm[i + 2] && sm[i] > peakR * 0.4 && (!pk.length || fr[i].t - fr[pk[pk.length - 1]].t > 0.12)) pk.push(i)
   // はっきりした谷で区切れた山だけを拍に数える（ゆらぎの小さな山は前の山にまとめる）
@@ -195,14 +200,25 @@ export function analyse(frames, floorDb) {
   // 長さのちょうど良さ: 短すぎ・長すぎは弱い（「アッセンブル！」1 回分が一番）
   const vd = voicedDur
   n.durFit = vd < 0.3 ? 0 : vd < 0.85 ? (vd - 0.3) / 0.55 : vd <= 1.8 ? 1 : clamp(1 - (vd - 1.8) / 2, 0.4, 1)  // 長く伸ばすほど得、にしない（2026-12-18）
-  // 張り: 声の明るさ（力が入ると高い音が増える）・声らしさ（息やノイズでない）
-  n.tension = clamp(0.4 * n.bright + 0.35 * n.clarity + 0.25 * clamp(pitchRatio * 1.4, 0, 1), 0, 1)
+  // 声の大きさのちょうど良さ: 映画のキャプテンは小さめの声で言い切る（2026-12-18 本人「本物みたいにやったら全然負ける」）
+  // 床から 16〜30dB が一番。怒鳴るほど下がる（0.35 まで）。小さすぎると 0
+  n.volFit = loudDb < 8 ? 0 : loudDb < 16 ? (loudDb - 8) / 8 : loudDb <= 30 ? 1 : clamp(1 - 0.65 * (loudDb - 30) / 20, 0.35, 1)
+  // 語尾: 下がって言い切るのが本物。上ずって張り上げるほど弱い
+  let endFall = 0
+  if (pf.length >= 8 && medF0) { const cut = Math.floor(pf.length * 0.7), hd = pf.slice(0, cut).map(f => f.f0), tl = pf.slice(cut).map(f => f.f0); endFall = 12 * Math.log2(median(tl) / median(hd)) }
+  F.endFall = endFall
+  n.settle = endFall <= 0.5 ? 1 : clamp(1 - (endFall - 0.5) / 5, 0.2, 1)
+  // 落ち着き: 声に芯がある（息やノイズでない）・金切り声でない・語尾が下がる
+  n.calm = clamp(0.45 * n.settle + 0.30 * (1 - n.bright) + 0.25 * n.stab, 0, 1)
+  // 張り → 芯: 声らしさで見る（明るさ＝怒鳴りを得にしない）
+  n.tension = clamp(0.6 * n.clarity + 0.4 * clamp(pitchRatio * 1.4, 0, 1), 0, 1)
   // 間合い: 「アッ・セン・ブル」と区切れているか（3〜4 拍で一番）
   n.beat = clamp((pk.length <= 1 ? 0.15 : pk.length === 2 ? 0.55 : pk.length <= 5 ? 1 : 0.7) * (0.55 + 0.45 * regular), 0, 1)
   // 気迫（声の大きさを入れない）: 最後の勢い・間合い・張り・長さ・立ち上がり・抑揚・安定
-  F.K = clamp(0.24 * n.finish + 0.20 * n.beat + 0.18 * n.tension + 0.14 * n.durFit + 0.12 * n.attack + 0.07 * n.infl + 0.05 * n.stab, 0, 1)
-  // 人数: 声量は半分以下。気迫が乗るほど増える
-  F.S = clamp(0.40 * n.vol + 0.12 * n.dur + 0.10 * n.power + 0.08 * n.stab + 0.30 * F.K, 0, 1)
+  F.K = clamp(0.20 * n.beat + 0.18 * n.tension + 0.16 * n.calm + 0.14 * n.durFit + 0.12 * n.volFit + 0.10 * n.finish + 0.05 * n.attack + 0.05 * n.stab, 0, 1)
+  // 人数: 大きさは「ちょうど良さ」で数える（怒鳴っても増えない）。気迫が乗るほど増える
+  const Kc = clamp((F.K - 0.55) / 0.35, 0, 1)   // 気迫が並より上の分だけ人数に効く
+  F.S = clamp(0.30 * n.volFit + 0.05 * n.dur + 0.65 * Kc, 0, 1)
   // 結果の「あなたの叫び」用: 毎コマの声の大きさ（床からの dB）を 40 本に間引いた物と、長さ（秒）
   F.secs = dur; F.env = []
   for (let b = 0, N = 40; b < N; b++) { const i0 = Math.floor(b * fr.length / N), i1 = Math.max(i0 + 1, Math.floor((b + 1) * fr.length / N)); let m = 0; for (let i = i0; i < i1 && i < fr.length; i++) m = Math.max(m, fr[i].db - floorDb); F.env.push(clamp(m / 45, 0, 1)) }
@@ -234,7 +250,7 @@ export function rosterOf(F, seedExtra = 0) {
   const elite = n < 60 ? 1 + 5 * clamp(quality - 0.5, 0, 0.5) * (1 - F.S) * 2 : 1
   const low = q.low, high = q.high
   const w = { soldier: 0.36, speed: 0.12 + 0.30 * high * q.clarity, heavy: 0.12 + 0.30 * low * q.stab, flyer: 0.06 + 0.26 * high * (0.4 + 0.6 * q.bright), energy: 0.05 + 0.18 * high * q.clarity + 0.08 * q.infl, giant: 0.015 + 0.075 * low * q.power, ranged: 0.07 + 0.10 * q.finish }
-  const legendRate = clamp(0.006 + 0.035 * Math.pow(0.25 * q.vol + 0.2 * q.stab + 0.2 * q.infl + 0.2 * q.power + 0.15 * q.rhythm, 2.2) * 4, 0, 0.03)
+  const legendRate = clamp(0.006 + 0.035 * Math.pow(0.25 * q.volFit + 0.2 * q.stab + 0.2 * q.infl + 0.2 * q.power + 0.15 * q.rhythm, 2.2) * 4, 0, 0.03)
   const tot = Object.values(w).reduce((a, b) => a + b, 0)
   const mix = {}; for (const k in w) mix[k] = w[k] / tot * (1 - legendRate)
   mix.legend = legendRate
@@ -242,7 +258,7 @@ export function rosterOf(F, seedExtra = 0) {
   const K = F.K ?? 0.5
   // 1 人ずつの強さは気迫で決まる（声量では上がらない）
   const power = (0.4 + 1.2 * K) * elite
-  const morale = clamp(0.35 + 0.65 * (0.5 * q.finish + 0.3 * q.vol + 0.2 * q.stab), 0, 1)
+  const morale = clamp(0.35 + 0.65 * (0.5 * q.finish + 0.3 * q.volFit + 0.2 * q.stab), 0, 1)
   const cohesion = clamp(0.3 + 0.7 * q.stab, 0, 1)
   const charge = clamp(0.35 + 0.65 * (0.55 * q.attack + 0.45 * q.finish), 0, 1)
   const radius = 0.5 + 0.5 * clamp(q.dur, 0, 1)

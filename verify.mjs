@@ -42,7 +42,8 @@ for (const [name, db, sec] of [['小', 14, 0.7], ['普通', 30, 1.0], ['大', 46
 console.table(rows)
 const g = n => rows.find(r => r.name === n)
 ok(g('無音').phase === 'listen' && !g('無音').n, '無音は始まらず聞き直し')
-ok(g('小').level < g('普通').level && g('普通').level < g('大').level, `段階が 小(${g('小').level}) < 普通(${g('普通').level}) < 大(${g('大').level})`)
+// 2026-12-18 から: 落ち着いて言い切る声が一番。怒鳴っても普通を超えない（本人「本物みたいにやったら全然負ける」）
+ok(g('小').level < g('普通').level && g('大').level <= g('普通').level, `段階が 小(${g('小').level}) < 普通(${g('普通').level}) ≥ 大(${g('大').level})`)
 // 3. マイクの許可はスタートで出ず、叫ぶ直前（listen）に出る
 {
   const ctx = await chr.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const p = await ctx.newPage(); const errs = []

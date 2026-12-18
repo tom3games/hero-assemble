@@ -1,5 +1,5 @@
 // 戦闘の計算。THREE に依存しない（node でも回せる）。見える個体 1 つが「重み w 人」を表す。
-import { groundY } from './world.js?v=3'
+import { groundY } from './world.js?v=4'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, t) => a + (b - a) * t
@@ -38,6 +38,9 @@ export const ET = {
   commander: { hp: 9000, dmg: 120, spd: 8, rng: 4.2, s: [4.3, 4.3, 4.3], atk: ['heavy', 'atkC'] },
 }
 
+// 魔法・特殊能力（味方だけ）: m 回分の攻撃をためて放つ
+export const SPELL = { ranged: { kind: 'orbs', m: 4 }, energy: { kind: 'bolt', m: 4 }, legend: { kind: 'sweep', m: 4 }, heavy: { kind: 'disc', m: 3 } }
+const SPELL_BUF = []
 const GW = 80, GC = 8, GX0 = -320, GZ0 = -320
 class Grid {
   constructor(n) { this.head = new Int32Array(GW * GW); this.next = new Int32Array(n) }
@@ -53,6 +56,7 @@ export class Sim {
     this.gF = null; this.gE = null; this.acc = 0; this.battleT = 0
     this.stats = { aliveF: 0, aliveE: 0, remF: 0, remE: 0, totF: 0, totE: 0, killsF: 0, killsE: 0 }
     this.rs = 12345
+    this.spellCD = 0; this.heroCD = 3; this.casting = 0
     this.ship = { st: 'none', x: 0, y: 360, z: -340, ch: 0, roll: 0, pitch: 0, hp: 1 }; this.sc = null
   }
   rnd() { this.rs = (this.rs * 16807) % 2147483647; return (this.rs - 1) / 2147483646 }
@@ -65,7 +69,7 @@ export class Sim {
     }
     this.units.push(u); return u
   }
-  reset() { this.sc = null; this.ship = { st: 'none', x: 0, y: 360, z: -340, ch: 0, roll: 0, pitch: 0, hp: 1 }; this.gF = this.gE = null; this.units.length = 0; this.t = 0; this.mode = 'hold'; this.events.length = 0; this.battleT = 0; this.tick = 0 }
+  reset() { this.sc = null; this.ship = { st: 'none', x: 0, y: 360, z: -340, ch: 0, roll: 0, pitch: 0, hp: 1 }; this.gF = this.gE = null; this.units.length = 0; this.t = 0; this.mode = 'hold'; this.events.length = 0; this.battleT = 0; this.tick = 0; this.spellCD = 0; this.heroCD = 3; this.casting = 0 }
   // 勝敗の計算用の集計
   recount() {
     const s = this.stats; s.aliveF = s.aliveE = 0; s.remF = s.remE = 0
@@ -73,7 +77,7 @@ export class Sim {
     for (const u of this.units) { if (u.st === 0 && u.team === 0 && u.T > this.t) { continue } if (u.st >= 5) continue; if (u.team === 0) { s.aliveF++; s.remFc += u.hp / u.hpMax * u.w; s.remF += u.hp / u.hpMax * u.w * ws } else { s.aliveE++; s.remE += u.hp / u.hpMax * u.w } }
   }
   strength() { let f = 0, e = 0; for (const u of this.units) { if (u.st === 6) continue; const v = u.hpMax * u.dmg * u.w; if (u.team === 0) f += v; else e += v } return { f, e } }
-  emit(k, x, y, z, a, b) { if (this.events.length < 120) this.events.push({ k, x, y, z, a, b }) }
+  emit(k, x, y, z, a, b, c, d) { if (this.events.length < 120) this.events.push({ k, x, y, z, a, b, c, d }) }
 
   step(dt) {
     this.t += dt; this.tick++
@@ -94,12 +98,13 @@ export class Sim {
     }
     // 突撃・戦闘
     if (this.tick % 5 === 0 || !this.gF) { if (!this.gF) { this.gF = new Grid(n); this.gE = new Grid(n) } this.gF.build(U, 0); this.gE.build(U, 1) }
-    this.battleT += dt
+    this.battleT += dt; this.spellCD -= dt; this.heroCD -= dt
     const tempo = 1 + Math.min(1.8, this.battleT * 0.1)
     for (let i = 0; i < n; i++) {
       const u = U[i]
       if (u.st === 5) { u.deadT += dt; if (u.fl) { u.x += u.fvx * dt; u.z += u.fvz * dt; u.y += u.fvy * dt; u.fvy -= 24 * dt; const g = gy(u.x, u.z); if (u.y <= g && u.fvy < 0) { u.y = g; u.fl = 0; this.emit('thud', u.x, u.y, u.z, u.sx) } } if (u.deadT > 6) { u.st = 6 } continue }
       if (u.st < 2 || u.st > 4) continue
+      if (u.bump > 0) u.bump -= dt
       this.think(u, dt, tempo)
     }
     if (this.sc) this.runScript(dt)
@@ -150,9 +155,16 @@ export class Sim {
         u.cd = (u.ranged ? 0.9 : 0.6) / (1 + 0.15 * (u.sp - 1)) * (0.8 + this.rnd() * 0.5)
         const mul = this.sc ? (u.team === 0 ? this.sc.mulF : this.sc.mulE) * (this.sc.done ? 1.7 : 1) : 1
         const k = tg.isCommander ? Math.min(1.2, u.w / tg.w) : u.w / tg.w, dmg = u.dmg * tempo * k * (u.power || 1) * mul * (0.7 + this.rnd() * 0.6)
+        // 魔法: 数回分の攻撃をためて範囲に放つ（ためた分の合計だけ。強さは同じ）
+        if (u.cast) { if (tg.isCommander || u.cast.left <= 0) { this.release(u, tg) } else { u.cast.bank += dmg; if (--u.cast.left <= 0) this.release(u, tg); return } }
+        else if (u.team === 0 && !tg.isCommander && SPELL[u.type] && (u.isHero ? this.heroCD <= 0 : this.spellCD <= 0 && this.casting < 20 && this.rnd() < 0.3)) {
+          const sp = SPELL[u.type]; u.cast = { kind: u.isHero ? 'sweep' : sp.kind, left: sp.m - 1, bank: dmg, m: sp.m }; this.casting++
+          if (u.isHero) this.heroCD = 3.2; else this.spellCD = 0.22
+          this.emit('cast', u.x, u.y, u.z, u.cast.kind, u.id, sp.m * u.cd); return
+        }
         if (tg.isHero && tg.hp - dmg <= 0 && this.sc && !this.sc.done) { tg.hp = Math.max(1, tg.hp) } else tg.hp -= dmg
         tg.hitFlash = 0.15
-        if (u.ranged) this.emit('shot', u.x, u.y + 1.6, u.z, tg.x, tg.z, u)
+        if (u.ranged) this.emit('shot', u.x, u.y + 1.6, u.z, tg.x, tg.z, u.type, tg.id)
         else if (this.rnd() < 0.3) this.emit('hit', (u.x + tg.x) / 2, (u.y + tg.y) / 2 + 1.2, (u.z + tg.z) / 2, u.sx > 1.8 ? 2 : 1)
         if (tg.hp <= 0 && tg.st < 5) { this.kill(tg, dx / (d || 1), dz / (d || 1), u.sx > 1.8 ? 7 : 3.2, u.sx > 1.8 ? 6 : 3.5); if (u.team === 0) this.stats.killsF += tg.w; else this.stats.killsE += tg.w; this.emit('die', tg.x, tg.y, tg.z, tg.sx > 1.8 ? 2 : 1, tg.team) }
       }
@@ -179,8 +191,42 @@ export class Sim {
     u.y = base + (u.fly ? lerp(u.y - base, 4.5 + (u.id % 5), 0.04) : 0); u.pitch = u.fly ? 1.05 : 0
   }
 
+  castEnd(u) { if (u.cast) { u.cast = null; this.casting = Math.max(0, this.casting - 1) } }
+  // ためた魔法を放つ。範囲の敵を体力の低い順に倒し、残りは削る。合計はためた分と同じ
+  release(u, tg) {
+    const c = u.cast; this.castEnd(u)
+    const U = this.units, kind = c.kind
+    let cx = tg.x, cz = tg.z, ex = cx, ez = cz, R = 4.5
+    const dx = tg.x - u.x, dz = tg.z - u.z, dl = Math.hypot(dx, dz) || 1, fx = dx / dl, fz = dz / dl
+    if (kind === 'sweep') { const L = 9; cx = tg.x - fz * L; cz = tg.z + fx * L; ex = tg.x + fz * L; ez = tg.z - fx * L; R = 2.6 }
+    else if (kind === 'orbs') R = 5.5
+    else if (kind === 'disc') R = 7
+    const near = SPELL_BUF; near.length = 0
+    const minX = Math.min(cx, ex) - R, maxX = Math.max(cx, ex) + R, minZ = Math.min(cz, ez) - R, maxZ = Math.max(cz, ez) + R
+    const g = this.gE, i0 = clamp(((minX - GX0) / GC) | 0, 0, GW - 1), i1 = clamp(((maxX - GX0) / GC) | 0, 0, GW - 1), j0 = clamp(((minZ - GZ0) / GC) | 0, 0, GW - 1), j1 = clamp(((maxZ - GZ0) / GC) | 0, 0, GW - 1)
+    const sx = ex - cx, sz = ez - cz, sl = sx * sx + sz * sz
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let k = g.head[j * GW + i]; k >= 0; k = g.next[k]) {
+      const o = U[k]; if (o.st < 2 || o.st > 4 || o.isCommander) continue
+      const t = sl > 0 ? clamp(((o.x - cx) * sx + (o.z - cz) * sz) / sl, 0, 1) : 0, px = cx + sx * t, pz = cz + sz * t, d = Math.hypot(o.x - px, o.z - pz)
+      if (d <= R && near.length < 14) near.push(o)
+    }
+    if (tg.st >= 2 && tg.st <= 4 && !tg.isCommander && !near.includes(tg)) near.push(tg)
+    near.sort((a, b) => a.hp - b.hp)
+    let bank = c.bank, hits = 0; const kills = []
+    for (const o of near) {
+      if (bank <= 0) break
+      const take = Math.min(bank, o.hp + 0.01); bank -= take; o.hp -= take; o.hitFlash = 0.35; o.bump = 0.4; hits++
+      if (o.hp <= 0 && o.st < 5) {
+        const ox = o.x - (kind === 'sweep' ? u.x : cx), oz = o.z - (kind === 'sweep' ? u.z : cz), od = Math.hypot(ox, oz) || 1
+        this.kill(o, ox / od, oz / od, 7 + this.rnd() * 6, 8 + this.rnd() * 7); o.hitFlash = 0.9; kills.push(o.id)
+        this.stats.killsF += o.w; this.emit('die', o.x, o.y, o.z, o.sx > 1.8 ? 2 : 1, o.team)
+      }
+    }
+    this.events.push({ k: 'spell', kind, x: cx, y: gy(cx, cz), z: cz, ex, ez, ey: gy(ex, ez), id: u.id, tid: tg.id, n: hits, R, kills })
+  }
   // 倒す（飛ばす向き・強さつき）。数は stats に入れる
   kill(tg, nx, nz, sp, up) {
+    if (tg.cast) this.castEnd(tg)
     tg.st = 5; tg.clip = 'death'; tg.ft = 0; tg.deadT = 0; tg.motion = 0; tg.fighting = false; tg.hp = 0
     if (sp > 0 && !tg.isCommander) { const k = 1 / Math.max(1, tg.sx * 0.8); tg.fl = 1; tg.fvx = nx * sp * k; tg.fvz = nz * sp * k; tg.fvy = up * k; tg.yaw = Math.atan2(-nx, -nz) }
     if (tg.team === 1) this.stats.killsF += tg.w; else this.stats.killsE += tg.w
@@ -205,6 +251,7 @@ export class Sim {
   // ---- 戦いの台本: 巨大戦艦が来て一斉砲撃 → 立て直し → 反撃（気迫しだい）
   // K: 気迫 0..1。c: 最初に刃が交わった時刻
   setupScript(o) {
+    this.casting = 0; this.spellCD = 0; this.heroCD = 3; for (const u of this.units) u.cast = null
     const K = o.K ?? 0.5
     this.sc = { K, c: -1, flags: 0, mulF: 1, mulE: 1, success: null, q: [], vol: null, done: false, bossDown: -1, end: 99 }
     this.ship = { st: 'none', x: 0, y: 360, z: -340, ch: 0, roll: 0, pitch: 0, hp: 1, fall: 0 }

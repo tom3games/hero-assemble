@@ -565,6 +565,7 @@ export function createWorld(renderer, scene, camera, opts = {}) {
   }
   W.fxCount = () => fxList.length
   W.rnd = rnd
+  W.Particles = Particles; W.soft = soft; W.groundY = groundY
 
   // ---- 敵の巨大戦艦（戦いの途中で雲から降りてくる）。位置は sim.ship から毎コマ入れる
   {
