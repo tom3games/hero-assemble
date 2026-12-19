@@ -621,7 +621,7 @@ window.addEventListener('resize', () => { if (S.phase === 'result') drawCards() 
 carGo(0, true)
 function countUp(el, n, ms) { const t0 = performance.now(); const f = () => { const u = clamp((performance.now() - t0) / ms, 0, 1); el.textContent = fmt(n * easeOut(u)); if (u < 1) requestAnimationFrame(f) }; f() }
 $('bAgain').onclick = () => { if (!S.silentMode) Mic.prime(); carGo(0, true); S.rCounted = false; S.result = null; retry() }
-$('bShare').onclick = () => { const n = S.result ? S.result.n : 0; const text = L().share(fmt(n)); window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://tom3games.com/play/hero-assemble/'), '_blank') }
+$('bShare').onclick = () => { const n = S.result ? S.result.n : 0; const text = L().share(fmt(n)).replace(/\n(#[^\n]*)$/, '\n' + ({ ja: '作', ko: '제작' }[lang] || 'by') + ' @ktomo_dev\n$1'); window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://tom3games.com/play/hero-assemble/'), '_blank') }
 function retry() {
   newScene(); S.phase = 'retry'
   Snd.loop('bgm', null, null, 0.8)
