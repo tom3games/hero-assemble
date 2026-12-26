@@ -158,6 +158,8 @@ body.cine .bar{height:7.2vh}
 @media (max-height:760px){#vResult .wrap{padding-top:calc(5vh + env(safe-area-inset-top))}#rVerdict{font-size:clamp(54px,17vw,84px)}#rJa{font-size:18px}#rLabel{margin-top:1.4vh}#rNum b{font-size:clamp(50px,15vw,68px)}}  /* X の中（402x690）で本物の結果だと広告がはみ出した（2026-12-18 本人の画像） */
 @media (max-height:640px){#vResult .wrap{padding-top:calc(4vh + env(safe-area-inset-top))}#rVerdict{font-size:clamp(48px,15vw,64px)}#rJa{font-size:16px}#rLabel{margin-top:1vh}#rNum b{font-size:clamp(44px,13vw,56px)}#rTag,#rLv{margin-top:3px}}  /* 低い画面（Safari のバーあり 375x553）で結果の広告が入る隙間を作る */
 @media (max-height:600px){#logo .l1{font-size:clamp(34px,12vw,58px)}#logo .l2{font-size:clamp(40px,14vw,68px)}#tTag{display:none}.btnMain{height:54px}#micWrap{bottom:calc(6vh + var(--bot))}#prompt{bottom:calc(6vh + 140px + var(--bot))}#hold{bottom:calc(5vh + var(--bot));width:130px;height:130px}#holdRing{display:none}}
+/* 2026-12-27 X の中の低い画面（見えている高さ540前後）でスタート広告が下にはみ出す（GA4 で X の中の ok 13%）。ロゴ・ボタンを詰める。style の最後に置く */
+@media (max-height:600px){#vTitle .wrap{padding-top:calc(36px + env(safe-area-inset-top))}#logo{margin-top:0}#tJa{margin-bottom:4px}#logo .l1{font-size:27px}#logo .l2{font-size:32px}#logo .slash{margin:3px -6% 4px}#tBottom{gap:6px}#vTitle .btnMain{height:46px}#bSilent{height:36px}#priv{font-size:10px;line-height:1.35}}
 </style>
 </head>
 <body>
